@@ -60,7 +60,7 @@
             (run-shell-command "acpi -b" T))
 
 (defcommand showtemperature () ()
-            (run-shell-command "sensors | grep Tctl" T))
+            (run-shell-command "sensors | grep temp" T))
 
 (defcommand suspend () ()
             (run-shell-command "systemctl suspend -i"))
