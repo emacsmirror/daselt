@@ -687,7 +687,7 @@ In math-mode, no abbrevs are expanded."
                  (yas-expand)
                  (cl-return-from daselt-C-4-0-2)))
 
-             (daselt-cdlatex-maybe-expand-1 ()
+             (daselt-cdlatex-maybe-expand ()
                (let ((pos (point)) expr math-mode)
                  (backward-word 1)
                  (while (eq (following-char) ?$) (forward-char 1))
@@ -705,11 +705,6 @@ In math-mode, no abbrevs are expanded."
                                  (cl-return-from daselt-C-4-0-2))
                    (goto-char pos))))
 
-             (daselt-cdlatex-maybe-expand ()
-               (if daselt-abv
-                   (abv-with-syntax-table-and-combining-categories
-                     (daselt-cdlatex-maybe-expand-1))
-                 (daselt-cdlatex-maybe-expand-1)))
 
              (maybe-expand-abbrev ()
                (if (if daselt-abv
@@ -812,10 +807,21 @@ exceeded. The backup directory is in the same directory as the file."
   (kill-region (mark) (point)))
 
 (defun daselt-copy-append ()
-  "Copy the currently marked region and append it to the last kill."
+                  "Copy the currently marked region and append it to the last kill."
+                  (interactive)
+                  (append-next-kill)
+                  (kill-ring-save (mark) (point)))
+
+(defun daselt-yank-url ()
+  "Yank URL at point from shr buffer."
+  (declare (ftype (function nil string)))
   (interactive)
-  (append-next-kill)
-  (kill-ring-save (mark) (point)))
+  (let* ((url (get-text-property (point) 'shr-url)))
+    (if url
+        (progn
+          (kill-new url)
+          (message "Yanked: %s" url))
+      (message "No URL at point"))))
 
 ;;;;;; Killing
 (defun daselt-kill-defun (&optional arg)

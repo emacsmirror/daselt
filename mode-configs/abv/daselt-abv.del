@@ -15,6 +15,7 @@
 (require 'dash)
 (require 'abv-weights)
 (require 'abv-measure)
+(require 'abv-english)
 (require 'abv-corpus-language-statistics)
 
 (defvar daselt-abv-untyped nil)
@@ -917,8 +918,8 @@ order. If none are free, choose by usage then ergonomic. Return coordinate."
 
 
 (cl-defmethod abv-set-typings ((placevals list) (stats list) (separators list) (table hash-table) &rest args &key reset)
-                      ""
-                      (let* ((affixes (mapcar #'car stats))
+  ""
+  (let* ((affixes (mapcar #'car stats))
          (used-coords (make-hash-table :test #'equal))
          (counts (make-hash-table :test #'equal))
 
@@ -932,7 +933,7 @@ order. If none are free, choose by usage then ergonomic. Return coordinate."
 
          (letter-base (daselt-abv--collect-letter-bases placevals)))
     (dolist (afx sorted)
-      (unless (or reset (gethash afx table))
+      (unless (and (not reset) (gethash afx table))
         (let* ((coord (daselt-abv--assign-one afx paired-h counts letter-base nil separators)))
           (when (or (null coord) (gethash coord used-coords))
             (setq coord (daselt-abv--assign-one afx compl-h counts letter-base t separators)))
@@ -1008,6 +1009,7 @@ It stores and returns the chosen deep structure as a list of coordinate tuples
               ;; If failed, track untyped
               (unless cue-table (push root daselt-abv-untyped))
               nil)))))))
+
 ;; (cl-defmethod abv-layout-visualize-layer ((layout daselt-abv-layout) table-id laycoord)
 ;;   "Visualize layer for Daselt layout by delegating to the base method."
 ;;   (cl-call-next-method))
@@ -1675,7 +1677,17 @@ progress tracker used by `abv-run-in-background'."
                    (oref table caches)))
          (new-rich (if top-level (oref caches new-rich-morph-sequence-cache)
                      rseqs))
-         (new-rich-sorted (abv-morph-sequences-sort new-rich stats))
+         (new-rich-filtered ; Only distill if you have all necessary data.
+          (-filter (lambda (rseq)
+                     (and (abv-morph-sequence-full-p rseq)
+                          (cl-every (lambda (morph)
+                                      (abv-typed-layout-morph-typing
+                                       morph layout lang
+                                       :in-cue (and
+                                                (= 3 (length (abv-rich-morph-sequence-composite-string rseq))))))
+                                    (abv-rich-morph-sequence-morph-sequence rseq))))
+                   new-rich))
+         (new-rich-sorted (abv-morph-sequences-sort new-rich-filtered stats))
          (overall-count (length new-rich))
          (current-count 0))
 
@@ -1688,13 +1700,7 @@ progress tracker used by `abv-run-in-background'."
              do (let ((rseq (nth current-count new-rich-sorted)))
                   (when (and-let* ((comp-str (abv-rich-morph-sequence-composite-string rseq))
                                    (seq (abv-rich-morph-sequence-morph-sequence rseq))
-                                   (long-enough (>= (length comp-str) 3))
-                                   (has-typing (cl-every (lambda (morph)
-                                                           (abv-typed-layout-morph-typing
-                                                            morph layout lang
-                                                            :in-cue (and
-                                                                     (= 3 (length (abv-rich-morph-sequence-composite-string rseq))))))
-                                                         seq))))
+                                   (long-enough (>= (length comp-str) 3))))
                     (setf (abv-rich-morph-sequence-representable? rseq) t))))
 
     ;; 2. Process all sequences in a single, globally sorted pass.
