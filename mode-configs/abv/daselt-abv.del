@@ -1497,8 +1497,8 @@ WORD-DESC describes the target word's position in BASE-SEQ."
 ;;     table)
 
 (cl-defun daselt-abv--exit-if-suitable (cand+pos table layout &key context rep?)
-      ""
-      (and-let* ((lang (oref table language))
+        ""
+        (and-let* ((lang (oref table language))
              (full-cand+pos (append cand+pos context))
              (full-cand (mapcar #'car full-cand+pos))
              (cand-str (abv-typed-layout-morph-sequence-string full-cand layout lang))
@@ -1509,7 +1509,7 @@ WORD-DESC describes the target word's position in BASE-SEQ."
                                                           reverse-distillate-strings-cache))))
                     (or (not existing)
                         (cl-some (lambda (some-existing)
-                                       (abv-distill-unavoidable-string-collision-p table layout full-cand some-existing))
+                                         (abv-distill-unavoidable-string-collision-p table layout full-cand some-existing))
                                  existing)))))
              (is-free (and seq-unique str-unique-or-not-representable)))
     (throw 'found-distillate full-cand+pos)))
@@ -1517,18 +1517,18 @@ WORD-DESC describes the target word's position in BASE-SEQ."
 
 
 (cl-defun daselt-abv--try-cands
-                                (rseq choice table layout &key context variants continue rep?)
-                (let* ((binding-specs
+    (rseq choice table layout &key context variants continue rep?)
+  (let* ((binding-specs
           (mapcar
            (lambda (type)
-                           (eval
+             (eval
               `(if (cl-some (lambda (morph-idx)
-                                            (eq (quote ,type)
+                              (eq (quote ,type)
                                   (cdar morph-idx)))
                             (quote ,choice))
-                                               (cons (cl-remove-if-not
+                   (cons (cl-remove-if-not
                           (lambda (morph-idx)
-                                          (eq (quote ,type)
+                            (eq (quote ,type)
                                 (cdar morph-idx)))
                           (quote ,choice))
                          (quote ,type)))))
@@ -1543,7 +1543,7 @@ WORD-DESC describes the target word's position in BASE-SEQ."
           (remq nil
                 (mapcar
                  (lambda (affixes+pos+type)
-                                 (when affixes+pos+type
+                   (when affixes+pos+type
                      (eval
                       `(abv-morph-powerlist
                         (quote ,(car affixes+pos+type))))))
@@ -1560,7 +1560,7 @@ WORD-DESC describes the target word's position in BASE-SEQ."
                       (variants variants))
 
       (if run-bindings
-                                      (let ((possible-subsets (car run-bindings))
+          (let ((possible-subsets (car run-bindings))
                 (future-variations (cdr run-bindings)))
 
             (dolist (type-subset possible-subsets)
@@ -1577,19 +1577,19 @@ WORD-DESC describes the target word's position in BASE-SEQ."
           variants)))
 
     (if continue
-                                    variants
-                    (if (abv-rich-morph-sequence-representable? rseq)
-                                      (progn
-                          (setf (abv-rich-morph-sequence-representable? rseq)
+        variants
+      (if (abv-rich-morph-sequence-representable? rseq)
+          (progn
+            (setf (abv-rich-morph-sequence-representable? rseq)
                   nil)
 
-                          (named-let recur ((runlist nil)
+            (named-let recur ((runlist nil)
                               (run-bindings new-run-bindings)
                               (rep? nil)
                               (variants variants))
 
               (if run-bindings
-                                              (let ((possible-subsets (car run-bindings))
+                  (let ((possible-subsets (car run-bindings))
                         (future-variations (cdr run-bindings)))
 
                     (dolist (type-subset possible-subsets)
@@ -1608,7 +1608,7 @@ WORD-DESC describes the target word's position in BASE-SEQ."
          "Morph-sequence collision in %s, use\n
 `abv-edit-morph-sequence-collisions' or similar"
          (or (ignore-errors (oref table name)) table)))))
-                )
+  )
 
 ;; (cl-defun daselt-abv--try-cands (rseq choice table layout &key context variants continue runlist run-bindings rep?)
 
@@ -1661,11 +1661,11 @@ WORD-DESC describes the target word's position in BASE-SEQ."
 
 
 (cl-defmacro daselt-abv--run-unless-formal-separator-match (lang word-string sym &rest body)
-        ;; Let's do a quick check here to ensure we don't land in an infinite recursion.
-        `(if (string-match-p (abv-rx-to-string ,lang (abv-script-combined-separator-rx ,lang '(ms)))
+                                        ;; Let's do a quick check here to ensure we don't land in an infinite recursion.
+                                        `(if (string-match-p (abv-rx-to-string ,lang (abv-script-combined-separator-rx ,lang '(ms)))
                        ,word-string)
-                   (if ,sym
-                       (error "Word \"%s\" in word-sequence of symbol \"%s\" contains a word-separator" ,word-string ,(symbol-name sym))
+                                                                                   (if ,sym
+                                                                                       (error "Word \"%s\" in word-sequence of symbol \"%s\" contains a word-separator" ,word-string ,(symbol-name sym))
          (error "Word \"%s\" contains a word-separator" ,word-string))
      ,@body))
 
@@ -1756,6 +1756,10 @@ If RESET, reset the given RSEQS but don't clear out the previous distillate."
                                      do (let* ((word-plist (nth word-num sorted-words))
                                                (word-morph-seq (plist-get word-plist :morphs))
                                                (word-string (plist-get word-plist :string))
+                                               (rich-word-morph-seq (make-abv-rich-morph-sequence
+                                                                     :morph-sequence word-morph-seq
+                                                                     :composite-string word-string
+                                                                     :word-sequence (list word-plist)))
                                                (word-dist (or (abv-language-table-get-distillate-sequence
                                                                table word-morph-seq t)
 
@@ -1775,12 +1779,7 @@ If RESET, reset the given RSEQS but don't clear out the previous distillate."
                                                                      (error "Word \"%s\" contains a word-separator" word-string))
                                                                  (abv-distill table layout :initial-level nil :sync t :beginning-only
                                                                               beginning-only :directed-only directed-only :re-distill nil
-                                                                              :rseqs
-                                                                              (list
-                                                                               (make-abv-rich-morph-sequence
-                                                                                :morph-sequence word-morph-seq
-                                                                                :composite-string word-string
-                                                                                :word-sequence (list word-plist)))))
+                                                                              :rseqs (list rich-word-morph-seq)))
 
                                                                (abv-language-table-get-distillate-sequence
                                                                 table word-morph-seq t))))
@@ -1790,15 +1789,23 @@ If RESET, reset the given RSEQS but don't clear out the previous distillate."
                                                                 (car (plist-get plist :morph-positions))))
                                                         (cl-subseq sorted-words (1+ word-num)))))
 
-                                          (cl-loop for var in prior-variants
-                                                   do (let* ((current-variants
-                                                              (daselt-abv--try-cands
-                                                               rseq word-dist table layout
-                                                               :context (append var firsts-of-others)
-                                                               :continue t
-                                                               :rep? rep?)))
-                                                        (setq prior-variants (append prior-variants
-                                                                                     current-variants)))))
+                                          (let* ((base-variants
+                                                  (daselt-abv--try-cands
+                                                   rich-word-morph-seq word-dist table layout
+                                                   :context firsts-of-others
+                                                   :continue t
+                                                   :rep? rep?))
+                                                 current-variants)
+
+                                            (cl-loop for var in prior-variants   ; Induction step.
+                                                     do (setq current-variants (daselt-abv--try-cands
+                                                                                rich-word-morph-seq word-dist table layout
+                                                                                :context (append var firsts-of-others)
+                                                                                :continue t
+                                                                                :rep? rep?))
+                                                     do (setq prior-variants (if current-variants (append prior-variants current-variants)
+                                                                               nil ; If no new, break off the loop.
+                                                                               )))))
                                      ;; Finally try with formal separators.
                                      ;; finally do (cl-loop for var in prior-variants
                                      ;;                     do (daselt-abv--try-cands
@@ -1832,7 +1839,7 @@ If RESET, reset the given RSEQS but don't clear out the previous distillate."
 
 (cl-defmethod abv-distill ((table abv-language-table) (layout daselt-abv-layout)
                            &key (sync t) re-distill (beginning-only t) (directed-only t) rseqs (initial-level t) no-cache-refresh)
-  "Daselt-specific distillation algorithm using multi-word variation.
+    "Daselt-specific distillation algorithm using multi-word variation.
 
 This method implements the oplax distillation strategy. It processes all
 sequences in a stable, length-sorted order.
@@ -1846,23 +1853,23 @@ Representable sequences must yield unique distillate strings, while
 non-representable ones do not, though uniqueness is still preferred.
 
 When SYNC is nil, this operation runs in the background."
-  (if sync
-      (daselt-abv--distill-helper table layout :rseqs rseqs :re-distill re-distill :beginning-only beginning-only :directed-only directed-only :initial-level initial-level :no-cache-refresh no-cache-refresh)
-    (let* ((lang (oref table language))
+    (if sync
+          (daselt-abv--distill-helper table layout :rseqs rseqs :re-distill re-distill :beginning-only beginning-only :directed-only directed-only :initial-level initial-level :no-cache-refresh no-cache-refresh)
+      (let* ((lang (oref table language))
            (lname (and lang (oref lang name)))
            (status-symbol (intern (format "abv-progress-distill-%s-%s-%s"
                                           (oref table name)
                                           (oref layout name)
                                           lname))))
       (eval `(progn
-               (defvar ,status-symbol nil
-                 ,(format "Progress status for distilling table %s with layout %s for language %s."
+                 (defvar ,status-symbol nil
+                   ,(format "Progress status for distilling table %s with layout %s for language %s."
                           (oref table name)
                           (oref layout name)
                           lname))
-               (abv-run-in-background
-                   ,status-symbol
-                 (daselt-abv--distill-helper ,table ,layout :status-symbol ,status-symbol :beginning-only ,beginning-only :directed-only ,directed-only)))))))
+                 (abv-run-in-background
+                       ,status-symbol
+                   (daselt-abv--distill-helper ,table ,layout :status-symbol ,status-symbol :beginning-only ,beginning-only :directed-only ,directed-only)))))))
 
 (cl-defmethod abv-typed-layout-embellished-sequence-string ((seq list) (layout daselt-abv-layout) (table abv-language-table))
       "Daselt method for
