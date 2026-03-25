@@ -253,8 +253,8 @@ value the relative layer coordinate. Layer 0 is not supposed to be included."
   :group 'daselt-coords)
 
 (defcustom daselt-coords-bad-combinations-list
-  nil
-  "A list of key combinations that do not work on your main keyboard(s).
+              nil
+              "A list of key combinations that do not work on your main keyboard(s).
 
 Some key combinations may not be registered on specific keyboards. Which ones
 varies by model.
@@ -268,13 +268,19 @@ this list. If a combination is found, a variant binding is created in which
 
 Key combinations should be specified using conses of prefixes and relative
 Daselt coordinates."
-  :type 'daselt-coords-prefix-coords-pair
+              :type 'daselt-coords-prefix-coords-pair
+              :group 'daselt-coords)
+
+(defcustom daselt-coords-placevals-outside-layout
+  '(((4 2 0) . "␠") ((6 2 0) . "␟"))
+  "Placevals not in the layout in Emacs. Use this for placevals that are too irregular to adapt the algorithm."
+  :type 'list
   :group 'daselt-coords)
 
 ;;;; Constants
 (defconst daselt-coords-layer-numbers-list
-                    (daselt-base-cardinal (length daselt-coords-layer-list))
-                    "Number of layers in daselt-coords-layouts.")
+                                (daselt-base-cardinal (length daselt-coords-layer-list))
+                                "Number of layers in daselt-coords-layouts.")
 
 
 ;;;; Functions
@@ -473,9 +479,9 @@ Assumes all coords in COORDSLIST have the same length."
            (pure t))
   (daselt-base-list-to-cons
    (mapcar (lambda (extremum)
-             (mapcar (lambda (idx)
-                       (apply extremum (mapcar (lambda (coords)
-                                                 (nth idx coords))
+               (mapcar (lambda (idx)
+                         (apply extremum (mapcar (lambda (coords)
+                                                   (nth idx coords))
                                                coordslist)))
                      (daselt-base-cardinal (length (car coordslist)))))
            (list #'min #'max))))
@@ -508,17 +514,18 @@ to t."
                             ;; ((list number) &optional (list (list (list t))) boolean) ; Compiler complains.
                             t))
            (side-effect-free t))
-  (let* ((abscoords (daselt-coords-rel-to-abs coords))
-         (layout (if layout layout (symbol-value (daselt-coords--dfk-or-xkb-layout))))
-         (unsplitbind (nth (nth 2 abscoords)
-                           (nth (nth 1 abscoords)
-                                (nth (nth 0 abscoords) layout))))
-         (lastbindpart (if unsplitbind (car (last (split-string unsplitbind "/")))))
-         (bind (if (and (not wholebinds)
-                        (daselt-base-string-exists-and-nonempty lastbindpart))
-                   lastbindpart
-                 unsplitbind)))
-    bind))
+  (or (alist-get coords daselt-coords-placevals-outside-layout nil nil #'equal)
+      (let* ((abscoords (daselt-coords-rel-to-abs coords))
+             (layout (if layout layout (symbol-value (daselt-coords--dfk-or-xkb-layout))))
+             (unsplitbind (nth (nth 2 abscoords)
+                               (nth (nth 1 abscoords)
+                                    (nth (nth 0 abscoords) layout))))
+             (lastbindpart (if unsplitbind (car (last (split-string unsplitbind "/")))))
+             (bind (if (and (not wholebinds)
+                            (daselt-base-string-exists-and-nonempty lastbindpart))
+                       lastbindpart
+                     unsplitbind)))
+        bind)))
 
 ;;;;;; Function application
 (defun daselt-coords-run-through (bounds fun &optional runcoords)
@@ -565,21 +572,21 @@ optionally utilizing additional context carried through RUNCOORDS."
                                   )
                             t)))
   (if (consp bounds)
-      (if (and (daselt-coords-p (car bounds))
+              (if (and (daselt-coords-p (car bounds))
                (daselt-coords-p (cdr bounds)))
-          (let ((minima (car bounds))
+                  (let ((minima (car bounds))
                 (maxima (cdr bounds)))
             (if (and minima maxima)
-                (mapcar
+                        (mapcar
                  (lambda (rightmost)
-                   (daselt-coords-run-through (cons (cdr minima)
+                       (daselt-coords-run-through (cons (cdr minima)
                                                      (cdr maxima))
                                                fun
                                                (append runcoords (list rightmost))))
                  (daselt-base-numbers-between (car minima) (car maxima)))
               (funcall fun runcoords)))
         (mapcar (lambda (bboundscons)
-                  (let ((runcoord (car bboundscons))
+                      (let ((runcoord (car bboundscons))
                         (bbounds (cdr bboundscons)))
                     (daselt-coords-run-through bbounds fun (append runcoords
                                                                     (list runcoord)))))
