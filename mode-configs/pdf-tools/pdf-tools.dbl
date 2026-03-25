@@ -17,6 +17,7 @@
  ((1 0 4) . #'pdf-view-scroll-up-or-next-page)
 
 ;;;;;;;; 1-1
+ ((1 1 -3) . #'pdf-view-kill-ring-save)
  ((1 1 -2) . #'pdf-view-fit-height-to-window)
  ((1 1 2) . #'pdf-view-fit-width-to-window)
 

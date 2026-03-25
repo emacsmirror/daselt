@@ -1,6 +1,10 @@
 ;;;; org-noter-doc-mode-map
 (org-noter-doc-mode-map
 ;;;;; Coordinates
+;;;;;;; 1
+;;;;;;;; 1-0
+ ((1 0 -4))
+
 ;;;;;;; 4
 ;;;;;;;; 4--1
  ((4 -1 -4) . #'org-noter-insert-note-toggle-no-questions)
