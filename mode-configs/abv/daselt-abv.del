@@ -1839,7 +1839,7 @@ If RESET, reset the given RSEQS but don't clear out the previous distillate."
 
 (cl-defmethod abv-distill ((table abv-language-table) (layout daselt-abv-layout)
                            &key (sync t) re-distill (beginning-only t) (directed-only t) rseqs (initial-level t) no-cache-refresh)
-    "Daselt-specific distillation algorithm using multi-word variation.
+        "Daselt-specific distillation algorithm using multi-word variation.
 
 This method implements the oplax distillation strategy. It processes all
 sequences in a stable, length-sorted order.
@@ -1853,60 +1853,69 @@ Representable sequences must yield unique distillate strings, while
 non-representable ones do not, though uniqueness is still preferred.
 
 When SYNC is nil, this operation runs in the background."
-    (if sync
-          (daselt-abv--distill-helper table layout :rseqs rseqs :re-distill re-distill :beginning-only beginning-only :directed-only directed-only :initial-level initial-level :no-cache-refresh no-cache-refresh)
-      (let* ((lang (oref table language))
+        (if sync
+                  (daselt-abv--distill-helper table layout :rseqs rseqs :re-distill re-distill :beginning-only beginning-only :directed-only directed-only :initial-level initial-level :no-cache-refresh no-cache-refresh)
+          (let* ((lang (oref table language))
            (lname (and lang (oref lang name)))
            (status-symbol (intern (format "abv-progress-distill-%s-%s-%s"
                                           (oref table name)
                                           (oref layout name)
                                           lname))))
       (eval `(progn
-                 (defvar ,status-symbol nil
-                   ,(format "Progress status for distilling table %s with layout %s for language %s."
+                     (defvar ,status-symbol nil
+                       ,(format "Progress status for distilling table %s with layout %s for language %s."
                           (oref table name)
                           (oref layout name)
                           lname))
-                 (abv-run-in-background
-                       ,status-symbol
-                   (daselt-abv--distill-helper ,table ,layout :status-symbol ,status-symbol :beginning-only ,beginning-only :directed-only ,directed-only)))))))
+                     (abv-run-in-background
+                               ,status-symbol
+                       (daselt-abv--distill-helper ,table ,layout :status-symbol ,status-symbol :beginning-only ,beginning-only :directed-only ,directed-only)))))))
 
-(cl-defmethod abv-typed-layout-embellished-sequence-string ((seq list) (layout daselt-abv-layout) (table abv-language-table))
-      "Daselt method for
+(cl-defmethod abv-typed-layout-embellished-sequence-string ((seq list) (layout daselt-abv-layout) (table abv-language-table) &key taken-strings)
+  "Daselt method for
                 `abv-typed-layout-embellished-sequence-string'.
 
 This method uses `daselt-abv--embellish' to systematically generate variations
 of the typing string for SEQ until one is found that is not already in the
 table's reverse distillate string cache."
-      (let* ((language (oref table language))
-         (base-string (abv-typed-layout-morph-sequence-string seq layout language))
-         (base-typings (mapcar (lambda (morph) (abv-typed-layout-morph-typing morph layout language)) seq))
+  (let* ((language (oref table language))
+         (base-data (list (cl-mapcar (lambda (morph idx)
+                                       (let* ((string (abv-typed-layout-morph-typing-string
+                                                       morph layout language))
+                                              (letter (string-to-char string)))
+                                         (cons (cons letter idx)
+                                               (cons (abv-typed-layout-morph-typing
+                                                      morph layout language)
+                                                     string))))
+                                     seq (daselt-base-cardinal (length seq)))))
          (embellishment-search-rings
           '(((t nil nil)) ((nil t nil)) ((nil nil t))
             ((t t nil)) ((t nil t)) ((nil t t)) ((t t t))))
-         (current-typing (abv-typed-layout-morph-typing base-string layout language))
          final-string)
-    (if (not current-typing)
-                base-string
-          (catch 'found-unique
-        (dolist (ring embellishment-search-rings)
-          (let* ((embellished-typings (daselt-abv--embellish base-typings ring))
-                 (embellished-strings (mapcar (lambda (typings) (apply #'concat typings)) embellished-typings)))
-            (dolist (candidate embellished-strings)
-              (when (abv-distillate-string-unique-p candidate table)
-                (setq final-string candidate)
-                (throw 'found-unique t))))))
-          (or final-string
-          ;; Fallback: append a number to the base string.
-          (let ((i 1))
-            (cl-loop
-             do (let ((candidate (format "%s-%d" base-string i)))
-                  (when (abv-distillate-string-unique-p candidate table)
-                    (cl-return candidate))
-                  (cl-incf i))))))))
+
+    (catch 'found-unique
+      (dolist (ring embellishment-search-rings)
+        (let* ((embellished-typings (daselt-abv--embellish base-data ring))
+               (embellished-strings (mapcar (lambda (typings)
+                                              (mapconcat (lambda (idx-pv)
+                                                           (cddr idx-pv))
+                                                         typings))
+                                            embellished-typings)))
+          (dolist (candidate embellished-strings)
+            (when (not (cl-member candidate taken-strings :test #'string=))
+              (setq final-string candidate)
+              (throw 'found-unique t))))))
+    (or final-string
+        ;; Fallback: append a number to the base string.
+        (let ((i 1))
+          (cl-loop
+           do (let ((candidate (format "%s-%d" base-string i)))
+                (when (abv-distillate-string-unique-p candidate table)
+                  (cl-return candidate))
+                (cl-incf i)))))))
 
 (cl-defmethod abv-typed-layout-morph-typing-string ((morph cons) (layout abv-typed-layout) (language abv-language) &key in-cue)
-    (let ((typing (abv-plain-value
+          (let ((typing (abv-plain-value
                  (abv-typed-layout-morph-typing morph layout
                                                 language :in-cue
                                                 in-cue))))
@@ -1920,9 +1929,9 @@ table's reverse distillate string cache."
                            (stringp (cdr typing)))
                       (daselt-coords-binding (car typing)))
                      (t (mapconcat (lambda (coords)
-                                       (if (and (daselt-coords-p (car coords))
+                                             (if (and (daselt-coords-p (car coords))
                                               (stringp (cdr coords)))
-                                             (daselt-coords-binding
+                                                         (daselt-coords-binding
                                           (car coords))
                                        (daselt-coords-binding
                                         coords)))
