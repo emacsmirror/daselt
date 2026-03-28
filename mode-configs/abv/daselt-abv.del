@@ -20,11 +20,11 @@
 
 (defvar daselt-abv-untyped nil)
 (defclass daselt-abv-layout (abv-typed-layout)
-                            ((letter-frequency-alist :initarg :letter-frequency-alist :initform nil :type list)
+  ((letter-frequency-alist :initarg :letter-frequency-alist :initform nil :type list)
    (prefer-first-up-to :initarg :prefer-first-up-to :type (or boolean number) :initform 100 :documentation "Prefer to use the first letter up to this number of already assigned one-symbol deep-structures.
 
 Only used by `abv-typed-layout-type-root'."))
-                            "Daselt-specific ABV layout class.
+  "Daselt-specific ABV layout class.
 
 This class inherits from `abv-typed-layout' but allows us to
 specialize methods for Daselt behavior without affecting other layout
@@ -43,10 +43,10 @@ types.")
               2))))
 
 (defun daselt-abv--filter-to-paired (placevals)
-          ""
-          (let* ((pairs '((1 . 2) (4 . 3) (5 . 6) (8 . 7))))
+  ""
+  (let* ((pairs '((1 . 2) (4 . 3) (5 . 6) (8 . 7))))
     (cl-remove-if-not (lambda (pv)
-                                (pcase-let* ((`(,L ,r ,c) (car pv))
+                        (pcase-let* ((`(,L ,r ,c) (car pv))
                                      (upper (cdr (assoc L pairs))))
                           (alist-get (list upper r c) placevals
                                      nil nil #'equal)))
@@ -61,15 +61,17 @@ types.")
                                           syms))))
                (remove-signs (syms placevals)
                  (cl-remove-if (lambda (pv)
-                                 (cl-member (string-to-char (cdr pv))
-                                            (get-signs syms)))
+                                 (let ((signs (get-signs syms)))
+                                   (cl-member (string-to-char (cdr pv))
+                                              signs
+                                              :test #'=)))
                                placevals))
                (remove-positions (posns placevals)
                  (cl-remove-if (lambda (pv)
                                  (cl-member (car pv) posns))
                                placevals)))
 
-      (let* ((single-symbol-placevals
+      (let* ((candidate-placevals
               (cl-remove-if
                (lambda (cons) (< 1 (length (cdr cons))))
                (daselt-base-flatten-n-times
@@ -84,8 +86,10 @@ types.")
                                                                    line-separator-signs
                                                                    opening-bracket-signs
                                                                    closing-bracket-signs
-                                                                   quotation-signs)
-                                                                 single-symbol-placevals)))
+                                                                   quotation-signs
+                                                                   subsentence-separator-signs
+                                                                   sentence-separator-signs)
+                                                                 candidate-placevals)))
              (special-prefix-positions '((3 1 0) ; Major mode prefix
                                          (4 1 0) ; Capitalization prefix
                                          (5 1 0) ; Name prefix
@@ -94,9 +98,7 @@ types.")
                                          (8 1 0) ; Function key
                                          ))
              (prefix-placevals (remove-positions special-prefix-positions standard-placevals))
-             (suffix-placevals (remove-signs '(subsentence-separator-signs
-                                               sentence-separator-signs)
-                                             standard-placevals))
+             (suffix-placevals standard-placevals)
              (infix-placevals standard-placevals)
              (root-placevals standard-placevals)
              (standalone-placevals standard-placevals)
@@ -122,7 +124,7 @@ types.")
         (make-instance 'daselt-abv-layout
                        :name "daselt-default"
                        ;; :separators '(?- ?_ ?: ?. ?, ?! ?? ?' ?` ?\⟨ ?\⟩ ?\  ?\t ?\n)
-                       :single-symbol-placevals single-symbol-placevals
+                       :single-symbol-placevals standard-placevals
                        :layer-pairs layer-pairs
                        :save-file save-file
                        :prefix-placevals prefix-placevals
@@ -156,10 +158,10 @@ save-file location. It is used by the assignment, visualization and
 deep-generation functions.")
 
 (defun daselt-abv--parse-data-separators (parse-data)
-          "Return a list of separator characters from PARSE-DATA.
+  "Return a list of separator characters from PARSE-DATA.
 
 PARSE-DATA is an `abv-parse-data' instance. Return nil if PARSE-DATA is nil."
-          (when parse-data
+  (when parse-data
     (let (separators)
       ;; Add expansion separators if they are characters.
       (dolist (slot '(expansion-beginning-separator expansion-end-separator))
@@ -170,13 +172,13 @@ PARSE-DATA is an `abv-parse-data' instance. Return nil if PARSE-DATA is nil."
 
 
 (defun daselt-abv--filter-placevals-by-separators (placevals separators)
-          "Filter placevals by separators."
-          (if separators
-                      (cl-remove-if
+  "Filter placevals by separators."
+  (if separators
+      (cl-remove-if
        (lambda (pv)
-                 (cl-member pv separators
+         (cl-member pv separators
                     :test (lambda (pv sep)
-                                    (let ((val (cdr pv)))
+                            (let ((val (cdr pv)))
                               (and (stringp val) (= (string-to-char val)
                                                     sep))))))
        placevals)
@@ -185,40 +187,40 @@ PARSE-DATA is an `abv-parse-data' instance. Return nil if PARSE-DATA is nil."
 
 
 (defcustom daselt-abv-layout
-      daselt-abv--default-layout
-      "Layout to use for abv."
-      :type 'object
-      :group 'daselt-abv)
+  daselt-abv--default-layout
+  "Layout to use for abv."
+  :type 'object
+  :group 'daselt-abv)
 
 ;; (unless abv-collection-current
 ;;   (setopt abv-collection-current (abv-layout-collection daselt-abv-layout)))
 
 ;; Specialization shims for daselt-abv-layout
 (cl-defmethod abv-layout-ease ((_layout daselt-abv-layout) seq weights)
-              "Compute ergonomic ease for SEQ using WEIGHTS for Daselt layouts.
+  "Compute ergonomic ease for SEQ using WEIGHTS for Daselt layouts.
 
 This specialization currently delegates to the base method."
-              (daselt-abv--ergonomic-score seq weights))
+  (daselt-abv--ergonomic-score seq weights))
 
 ;;;; Helper functions used internally by methods and deep structure generation.
 ;;;; Availability and relative-freedom checks
 ;;;; Indexed sequence helpers
 
 (defun daselt-abv--first-index-of-letter (root letter)
-    "Return the 0-based first index of LETTER in ROOT, or length of ROOT.
+  "Return the 0-based first index of LETTER in ROOT, or length of ROOT.
 
 LETTER is expected to be a one-character string. The search is case-insensitive.
 If LETTER is not found, return the length of ROOT."
-    (let ((low (and (stringp letter)
+  (let ((low (and (stringp letter)
                   (= (length letter) 1)
                   (downcase letter))))
     (if low
-            (or (cl-position (aref low 0) (downcase root) :test #'char-equal)
+        (or (cl-position (aref low 0) (downcase root) :test #'char-equal)
             (length root))
       (length root))))
 
 (defun daselt-abv--index-plain-seq (root plain-seq)
-                              "Attach indices to PLAIN-SEQ using ROOT and return
+  "Attach indices to PLAIN-SEQ using ROOT and return
                               an indexed sequence.
 
 Each element in PLAIN-SEQ is a placeval (COORD . BINDING). The result elements
@@ -226,11 +228,11 @@ are ((LETTER . INDEX) . PLACEVAL). LETTER is the lowercase one-character string
 extracted from BINDING when possible, otherwise the downcased BINDING string.
 INDEX is the first index of LETTER in ROOT; when absent, it is set to the length
 of ROOT."
-                              (mapcar (lambda (pv)
-                                        (pcase-let* ((`(,_coord . ,binding) pv)
+  (mapcar (lambda (pv)
+            (pcase-let* ((`(,_coord . ,binding) pv)
                          (letter (if (daselt-abv--letter-p binding)
-                                                                                             (downcase binding)
-                                                               (if (stringp binding) (downcase binding) "")))
+                                     (downcase binding)
+                                   (if (stringp binding) (downcase binding) "")))
                          (idx (daselt-abv--first-index-of-letter root letter)))
               (cons (cons letter idx) pv)))
           plain-seq))
@@ -468,31 +470,31 @@ Preference is for layer 1 if available; otherwise the coordinate with minimal
            collect coord))
 
 (defun daselt-abv--choose-fallback (preferred-hash counts-hash)
-              "Choose a coordinate by minimal usage, then ergonomic cost."
-              (let ((coords (daselt-abv--keys preferred-hash)))
+  "Choose a coordinate by minimal usage, then ergonomic cost."
+  (let ((coords (daselt-abv--keys preferred-hash)))
     (car (cl-sort (copy-sequence coords)
                   (lambda (a b)
-                                (let* ((ca (gethash a counts-hash 0)) (cb (gethash b counts-hash 0)))
+                    (let* ((ca (gethash a counts-hash 0)) (cb (gethash b counts-hash 0)))
                       (if (/= ca cb) (< ca cb)
                         (< (daselt-abv--erg-score a) (daselt-abv--erg-score b)))))))))
 
 (defun daselt-abv--complement-hash (universe-hash subset-hash)
-        "Return a hash of coords present in UNIVERSE-HASH but not in SUBSET-HASH."
-        (let ((ht (make-hash-table :test 'equal)))
+  "Return a hash of coords present in UNIVERSE-HASH but not in SUBSET-HASH."
+  (let ((ht (make-hash-table :test 'equal)))
     (maphash (lambda (coord binding)
-                     (unless (gethash coord subset-hash) (puthash coord binding ht)))
+               (unless (gethash coord subset-hash) (puthash coord binding ht)))
              universe-hash)
     ht))
 
 (defun daselt-abv--sorted-affixes-by-frequency (affixes freq-alist)
-    "Sort AFFIXES by descending frequency using FREQ-ALIST; ties by length.
+  "Sort AFFIXES by descending frequency using FREQ-ALIST; ties by length.
 
 When frequencies and lengths are equal, sort lexicographically."
-    (let* ((freq (abv-layout-alist->hash freq-alist))
+  (let* ((freq (abv-layout-alist->hash freq-alist))
          (pair (mapcar (lambda (a) (cons a (or (gethash a freq) 0))) affixes)))
     (mapcar #'car
             (cl-sort pair (lambda (a b)
-                              (let ((fa (cdr a)) (fb (cdr b)))
+                            (let ((fa (cdr a)) (fb (cdr b)))
                               (if (/= fa fb) (> fa fb)
                                 (let ((la (length (car a))) (lb (length (car b))))
                                   (if (/= la lb) (< la lb) (string< (car a) (car b)))))))))))
@@ -506,7 +508,7 @@ If SYM is unbound, nil or not a hash-table, bind it to a fresh hash-table."
   (symbol-value sym))
 
 (defun daselt-abv--normalize-frequencies (freqs)
-        "Normalize FREQUENCIES to an alist of (STRING .
+  "Normalize FREQUENCIES to an alist of (STRING .
 
 COUNT).
 
@@ -514,7 +516,7 @@ Accepted key shapes are: - string - (string), as produced by abv-corpus reducers
 - symbol (its name is used)
 
 Only positive integer counts are kept."
-        (cl-loop for (k . v) in freqs
+  (cl-loop for (k . v) in freqs
            for key = (cond
                       ((stringp k) k)
                       ((and (consp k) (stringp (car k))) (car k))
@@ -655,14 +657,14 @@ many bindings. CUE-TABLE entries are always checked for strict uniqueness."
     (car (cl-sort scored #'> :key #'cdr))))
 
 (cl-defmethod abv-layout-visualize-layer ((_layout daselt-abv-layout) table-id laycoord)
-    ;; Base method retained below for generic layouts.
-    "Draw a visualization of TABLE-ID for the layer matching LAYCOORD.
+  ;; Base method retained below for generic layouts.
+  "Draw a visualization of TABLE-ID for the layer matching LAYCOORD.
 
 TABLE-ID is one of prefix, suffix, infix or root. Ensure the companion bindlist
 exists, filter its entries by LAYCOORD, and draw the placevals either in a
 temporary buffer when called interactively or return an image when called
 non-interactively."
-    (let* ((table-sym (pcase table-id ('prefix 'daselt-abv-prefix-table)
+  (let* ((table-sym (pcase table-id ('prefix 'daselt-abv-prefix-table)
                            ('suffix 'daselt-abv-suffix-table)
                            ('infix  'daselt-abv-infix-table)
                            ('root   'daselt-abv-root-table)
@@ -674,8 +676,8 @@ non-interactively."
       (let* ((blist (symbol-value (daselt-abv--table->bindlist-var table-sym)))
              (placevals (daselt-coords-placevals-matching-indexed-rx blist 0 laycoord))
              (drawer (if (called-interactively-p 'any)
-                             #'daselt-coords-draw-placevals-in-temp-buffer
-                         #'daselt-coords-draw-placevals)))
+                         #'daselt-coords-draw-placevals-in-temp-buffer
+                       #'daselt-coords-draw-placevals)))
         (funcall drawer placevals nil nil current-prefix-arg)))))
 
 (cl-defmethod abv-layout-lookup-affix ((_layout daselt-abv-layout) table-id query)
@@ -696,11 +698,11 @@ LAYER ROW COL) or nil when not found. When found, also message the mapping."
       nil)))
 
 (cl-defmethod abv-layout-lookup-root ((_layout daselt-abv-layout) root)
-    "Return the deep mapping for ROOT from LAYOUT's root-table.
+  "Return the deep mapping for ROOT from LAYOUT's root-table.
 
 The value is either a single placeval (for one-symbol assignments) or a list of
 two placevals. Return nil if ROOT is not present."
-    (let ((tbl (oref daselt-abv--default-layout root-table)))
+  (let ((tbl (oref daselt-abv--default-layout root-table)))
     (and (hash-table-p tbl) (gethash root tbl))))
 
 
@@ -711,8 +713,8 @@ two placevals. Return nil if ROOT is not present."
 (defun daselt-abv--cross-hand (c1 c2)
   (let ((h1 (daselt-abv--hand c1)) (h2 (daselt-abv--hand c2))) (and h1 h2 (not
                                                                            (eq
-                                                                           h1
-                                                                           h2)))))
+                                                                            h1
+                                                                            h2)))))
 
 (defun daselt-abv--same-finger (c1 c2)
   (= (abs (nth 2 c1)) (abs (nth 2 c2))))
@@ -722,7 +724,7 @@ two placevals. Return nil if ROOT is not present."
 
 (defun daselt-abv--roll (c1 c2)
   (and (eq (daselt-abv--hand c1) (daselt-abv--hand c2)) (= (nth 1 c1) (nth 1
-           c2)) (= 1 (abs (- (abs (nth 2 c1)) (abs (nth 2 c2)))))))
+                                                                           c2)) (= 1 (abs (- (abs (nth 2 c1)) (abs (nth 2 c2)))))))
 
 (defun daselt-abv--hold-column-for-layer (L)
   (pcase L (2 1) (3 6) (7 6) (8 6) (5 4) (6 3) (_ nil)))
@@ -794,18 +796,18 @@ upper-layer pair and subtracts 0.05 for each existing mapping equal to SEQ."
 ;;;; Collision avoidance via shared-affix penalty
 
 (defun daselt-abv--shared-affix (matrix r1 r2)
-      "Lookup shared-affix score between R1 and R2 in MATRIX alist."
-      (or (abv-corpus-shared-affix-lookup matrix r1 r2)
+  "Lookup shared-affix score between R1 and R2 in MATRIX alist."
+  (or (abv-corpus-shared-affix-lookup matrix r1 r2)
       (abv-corpus-shared-affix-lookup matrix r2 r1)
       0))
 
 (defun daselt-abv--collision-penalty (_layout root deep matrix table)
   "Sum shared-affix scores for ROOT with others bound to DEEP."
   (if (null matrix)
-          0
-      (let ((sum 0))
+      0
+    (let ((sum 0))
       (maphash (lambda (k v)
-                   (let ((plain-k (abv-plain-value k)))
+                 (let ((plain-k (abv-plain-value k)))
                    (when (and (not (string= plain-k root)) (equal v deep))
                      (setq sum (+ sum (daselt-abv--shared-affix matrix root plain-k))))))
                table)
@@ -813,7 +815,7 @@ upper-layer pair and subtracts 0.05 for each existing mapping equal to SEQ."
 
 ;; old duplicate removed
 (defun daselt-abv--mnemonic-score (_layout _root indexed-seq weights)
-    "Score INDEXED-SEQ for ROOT using mnemonic criteria.
+  "Score INDEXED-SEQ for ROOT using mnemonic criteria.
 
 INDEXED-SEQ is a list of indexed placevals where each element is ((LETTER .
  INDEX) . PLACEVAL).
@@ -827,7 +829,7 @@ When `letter-frequency-alist' is empty, the rarity term is skipped. If LETTER is
 not found in the alist, treat it as very rare.
 
 Return a real-valued score (higher is better)."
-    (let* ((letter-weights (oref weights letter-weights))
+  (let* ((letter-weights (oref weights letter-weights))
          (use-freq (and (listp letter-weights) (> (length letter-weights) 0)))
          ;; Build a numeric rarity score where smaller frequency -> larger bonus.
          (freq-h (when use-freq (let ((ht (make-hash-table :test 'equal)))
@@ -837,15 +839,15 @@ Return a real-valued score (higher is better)."
          (indices (mapcar (lambda (elt) (cdr (car elt))) indexed-seq))
          ;; Prefer early indices; use inverse with diminishing returns.
          (idx-term (apply #'+ (cl-mapcar (lambda (idx pos)
-                                             (/ 1.0 (+ 1.0 idx (* 0.2 pos))))
+                                           (/ 1.0 (+ 1.0 idx (* 0.2 pos))))
                                          indices
                                          (number-sequence 0 (1- (length indices))))))
          ;; strong bonus for first element at index 0
          (start-bonus (if (and indices (= (car indices) 0)) 2.0 0.0))
          ;; rarity term: use -log(freq) with floor for unknowns
          (rarity-term (if (not use-freq)
-                              0.0
-                          (cl-loop for elt in indexed-seq
+                          0.0
+                        (cl-loop for elt in indexed-seq
                                  for letter = (car (car elt))
                                  for freq = (or (and freq-h (gethash letter freq-h))
                                                 0.0005)
@@ -856,7 +858,7 @@ Return a real-valued score (higher is better)."
     (+ (* 0.8 idx-term) start-bonus (* 1.2 rarity-term))))
 
 (cl-defun daselt-abv--score (layout root seq table wobj shared-matrix)
-              "Combine subscores for ROOT and SEQ using WOBJ and SHARED-MATRIX.
+  "Combine subscores for ROOT and SEQ using WOBJ and SHARED-MATRIX.
 
 The total score S is:
 
@@ -869,7 +871,7 @@ collision value from `daselt-abv--collision-penalty'.
 
 SEQ can be a plain sequence (list of placevals) or an indexed sequence. Return
 nil if ERG is nil, meaning the candidate is ergonomically invalid."
-              (let* ((is-plain (and seq (consp (car seq)) (stringp (cdar seq))))
+  (let* ((is-plain (and seq (consp (car seq)) (stringp (cdar seq))))
          (indexed-seq (if is-plain (daselt-abv--index-plain-seq root seq) seq))
          (plain (if is-plain seq (mapcar #'cdr indexed-seq)))
          (erg (daselt-abv--ergonomic-score plain wobj)))
@@ -886,14 +888,14 @@ nil if ERG is nil, meaning the candidate is ergonomically invalid."
 ;;;; Deep generation (updated)
 (defun daselt-abv--assign-one (affix preferred-hash counts-hash letter-base complementp
                                      &optional separators)
-                              "Choose a coordinate for AFFIX and update COUNTS-HASH.
+  "Choose a coordinate for AFFIX and update COUNTS-HASH.
 
 Search letters from rarest; prefer neighbors around letter bases across layer
 order. If none are free, choose by usage then ergonomic. Return coordinate."
-                              (let* ((letters (daselt-abv--affix-letters affix))
+  (let* ((letters (daselt-abv--affix-letters affix))
          (letters-sorted (cl-stable-sort (copy-sequence letters) #'<
                                          :key (lambda (L)
-                                                                            (daselt-abv--letter-rarity L preferred-hash))))
+                                                (daselt-abv--letter-rarity L preferred-hash))))
          (layers (daselt-abv--coord-layers-in-order complementp))
          (chosen-coord nil))
     (cl-loop for L in letters-sorted
@@ -906,7 +908,7 @@ order. If none are free, choose by usage then ergonomic. Return coordinate."
                           when (and found
                                     (not (cl-member coord separators
                                                     :test (lambda (coords sep)
-                                                                                        (= (string-to-char
+                                                            (= (string-to-char
                                                                 (daselt-coords-binding
                                                                  coords))
                                                                sep))))
@@ -1020,7 +1022,7 @@ It stores and returns the chosen deep structure as a list of coordinate tuples
 
 (defun daselt-abv--set-typings-helper (layout stats parse-data graph
                                               &optional status-symbol reset)
-        "Helper for `abv-set-typings' to run in a thread.
+  "Helper for `abv-set-typings' to run in a thread.
 
 This function encapsulates the core logic of building a morph-sign-graph from
 STATS for LAYOUT. It promotes frequent three-letter words to cues and generates
@@ -1029,7 +1031,7 @@ deep structures for other roots.
 PARSE-DATA is an optional `abv-parse-data' instance used for separator
 information. If EMPTY-CACHE? is non-nil, relevant caches are cleared.
 STATUS-SYMBOL is an optional progress tracker used by `abv-run-in-background'."
-        (let* ((separators (if parse-data (daselt-abv--parse-data-separators parse-data)))
+  (let* ((separators (if parse-data (daselt-abv--parse-data-separators parse-data)))
          (lang (oref stats language))
          (rf (ignore-errors (oref stats root-frequency)))
          (rwf (ignore-errors (oref stats root-word-frequency)))
@@ -1039,24 +1041,24 @@ STATUS-SYMBOL is an optional progress tracker used by `abv-run-in-background'."
                        (let ((freq (abv-layout-alist->hash rwf)))
                          (cl-sort (cl-remove-if-not
                                    (lambda (r)
-                                           (and (= (length r) 3)))
+                                     (and (= (length r) 3)))
                                    (mapcar #'car rwf))
                                   (lambda (a b)
-                                          (let ((fa (gethash a freq 0)) (fb (gethash b freq 0)))
+                                    (let ((fa (gethash a freq 0)) (fb (gethash b freq 0)))
                                       (> fa fb)))))))
          (ordered (when (and (listp rf) (> (length rf) 0))
                     (cl-sort (copy-sequence rf)
                              (lambda (a b)
-                                     (let ((ca (cdr a)) (cb (cdr b))
+                               (let ((ca (cdr a)) (cb (cdr b))
                                      (sa (car a)) (sb (car b)))
                                  (if (/= ca cb) (> ca cb)
                                    (if (/= (length sa) (length sb))
-                                                   (< (length sa) (length sb))
-                                           (> ca cb)))))))))
+                                       (< (length sa) (length sb))
+                                     (> ca cb)))))))))
 
     (let ((separators (daselt-abv--parse-data-separators parse-data)))
       (mapc (lambda (type)
-                    (let* ((affix-frequency (slot-value stats (intern (concat (symbol-name type)
+              (let* ((affix-frequency (slot-value stats (intern (concat (symbol-name type)
                                                                         "-frequency"))))
                      (freqs (daselt-abv--normalize-frequencies affix-frequency))
                      (affix-placevals (slot-value layout (intern (concat (symbol-name type)
@@ -1102,7 +1104,7 @@ STATUS-SYMBOL is an optional progress tracker used by `abv-run-in-background'."
 (cl-defmethod abv-set-typings ((layout daselt-abv-layout)
                                (stats abv-corpus-language-statistics)
                                (parse-data abv-parse-data) graph &rest args &key sync reset)
-    "Build a morph-sign-graph from STATS and add it to LAYOUT.
+  "Build a morph-sign-graph from STATS and add it to LAYOUT.
 
 PARSE-DATA is an optional `abv-parse-data' instance; if provided, separators
 listed in it are excluded from the placevals used for affix assignment.
@@ -1119,7 +1121,7 @@ When SYNC is nil, this operation runs in the background.
 
 The resulting graph is stored in the layout's `:typing-graphs' slot keyed by the
 language name. Return the graph."
-    (let* ((lang (oref stats language))
+  (let* ((lang (oref stats language))
          (lname (and lang (oref lang name)))
          (status-symbol (intern (format "abv-progress-set-graph-%s-%s"
                                         (oref layout name)
@@ -1128,22 +1130,22 @@ language name. Return the graph."
          (old-graph (alist-get (oref (oref stats language) name) (oref layout typing-graphs) nil nil #'string=))
          (graph (or graph
                     (if (not old-graph)
-                            (progn (object-add-to-list layout 'typing-graphs (cons lname new-graph))
+                        (progn (object-add-to-list layout 'typing-graphs (cons lname new-graph))
                                new-graph)
                       (if reset (setf (alist-get lname (oref layout typing-graphs) nil nil #'string=)
                                       new-graph)
                         (oset old-graph statistics-file stats)
                         old-graph)))))
     (if sync
-            (daselt-abv--set-typings-helper layout stats parse-data graph nil reset)
-        (eval `(progn
-                 (defvar ,status-symbol nil
-                   ,(format "Progress status for setting graph for layout %s and language %s."
+        (daselt-abv--set-typings-helper layout stats parse-data graph nil reset)
+      (eval `(progn
+               (defvar ,status-symbol nil
+                 ,(format "Progress status for setting graph for layout %s and language %s."
                           (oref layout name)
                           lname))
-                 (abv-run-in-background
-                       ,status-symbol
-                   (daselt-abv--set-typings-helper
+               (abv-run-in-background
+                   ,status-symbol
+                 (daselt-abv--set-typings-helper
                   ,layout ,stats ,parse-data ,status-symbol ,graph ,reset)))))))
 
 ;; (defgroup daselt-abv-root nil
@@ -1255,29 +1257,29 @@ language name. Return the graph."
 ;;;; Distillation
 (cl-defmethod abv-typed-layout-morph-sequence-string ((seq list) (layout daselt-abv-layout)
                                                       (language abv-language))
-                "Daselt method for `abv-typed-layout-morph-sequence-string'.
+  "Daselt method for `abv-typed-layout-morph-sequence-string'.
 
 Can also handle coords and coord- and placeval-sequences in the LAYOUT's graph
 for LANGUAGE.
 
 If no typing can be found for a morph, uses the empty string."
-                (let ((graph (abv-typed-layout-language-typing-graph layout language)))
+  (let ((graph (abv-typed-layout-language-typing-graph layout language)))
     (mapconcat (lambda (morph)
-                               (let* ((type (cdr morph))
+                 (let* ((type (cdr morph))
                         (abs (if (cl-member type '(morph-separator formal)) ; There should be no abstractions for separators, we'll just use them as-is.
-                                                             (car morph)
-                                             (abv-morph-abstraction morph language)))
+                                 (car morph)
+                               (abv-morph-abstraction morph language)))
                         (typing (abv-typed-layout-morph-typing abs type graph))
                         (plain-typing (abv-plain-value typing)))
                    (if typing
-                                                   (cond ((stringp plain-typing)
+                       (cond ((stringp plain-typing)
                               plain-typing)
                              ((daselt-coords-p plain-typing)
                               (daselt-coords-binding plain-typing))
                              ((cl-every #'daselt-coords-p plain-typing)
                               (mapconcat #'daselt-coords-binding plain-typing))
                              ((cl-every (lambda (plv)
-                                                        (and (consp plv)
+                                          (and (consp plv)
                                                (daselt-coords-p (car plv))))
                                         plain-typing)
                               (mapconcat (lambda (plv) (daselt-coords-binding (car plv)))
@@ -1289,7 +1291,7 @@ If no typing can be found for a morph, uses the empty string."
 ;;;; Distillation helpers
 
 (defun daselt-abv--word-co-atoms (table word-desc)
-                         "Return co-atoms for WORD-DESC in TABLE.
+  "Return co-atoms for WORD-DESC in TABLE.
 
 WORD-DESC is a plist as returned by `abv-language-table-sequence-words-layout'.
 Co-atoms are obtained via `abv-language-table-morph-sequence-co-atoms' on the
@@ -1298,29 +1300,29 @@ word morph sequence.
 The result is a list of rich values. `abv-plain-value' yields the co-atom morph
 sequence and `abv-rich-value' its `:start' and `:end' properties in the
 word-local coordinate system."
-                         (let ((word-morphs (plist-get word-desc :morphs)))
-              (abv-language-table-morph-sequence-co-atoms word-morphs table)))
+  (let ((word-morphs (plist-get word-desc :morphs)))
+    (abv-language-table-morph-sequence-co-atoms word-morphs table)))
 
 
 (defun daselt-abv--word-choice-first (word-desc choice-positions)
-          "Return the first-choice morph and its global position for WORD-DESC.
+  "Return the first-choice morph and its global position for WORD-DESC.
 
 If no choice position falls within the word's morph span, this falls back to the
 very first morph of the word. The return value is a cons `(GLOBAL-POSITION .
 MORPH)'."
-        (let* ((word-positions (plist-get word-desc :morph-positions))
+  (let* ((word-positions (plist-get word-desc :morph-positions))
          (word-morphs (plist-get word-desc :morphs))
          (intersection (cl-intersection (copy-sequence word-positions)
-                                      (copy-sequence choice-positions)))
+                                        (copy-sequence choice-positions)))
          (best-pos (if intersection
-                                         (apply #'min intersection)
-                             (car word-positions))))
-          (cons best-pos (nth (cl-position best-pos word-positions) word-morphs))))
+                       (apply #'min intersection)
+                     (car word-positions))))
+    (cons best-pos (nth (cl-position best-pos word-positions) word-morphs))))
 
 
 
 (defun daselt-abv--co-atom-word-candidates (word-desc co-atom-rv)
-      "Generate candidate morph sequences for a word, anchored on a co-atom.
+  "Generate candidate morph sequences for a word, anchored on a co-atom.
 
 WORD-DESC describes the word's morph span. CO-ATOM-RV is a plain or rich value
 for a co-atom within that word. If CO-ATOM-RV is a plain value, it is assumed to
@@ -1329,15 +1331,15 @@ match nowhere.
 Returns a list of candidate subsequences for the word, ordered by the plan's
 heuristics (extremal forms, outward-to-inward affix combinations). Uses
 `abv-morph-powerlist' to enumerate affix sets."
-      (let* ((word-morphs (plist-get word-desc :morphs))
+  (let* ((word-morphs (plist-get word-desc :morphs))
          (co-seq (abv-plain-value co-atom-rv))
          (props (if (abv-rich-morph-sequence-p co-atom-rv)
-                            (oref co-atom-rv property-plist)))
+                    (oref co-atom-rv property-plist)))
          (co-start (plist-get props :start))
          (co-end (plist-get props :end))
          (candidates '()))
     (if (and co-start co-end)
-                (let* ((prefix-morphs (cl-subseq word-morphs 0 co-start))
+        (let* ((prefix-morphs (cl-subseq word-morphs 0 co-start))
                (suffix-morphs (cl-subseq word-morphs (1+ co-end)))
                ;; For powerlist, affixes should be ordered outward-to-inward.
                ;; Prefixes are already in this order. Suffixes must be reversed.
@@ -1358,8 +1360,8 @@ heuristics (extremal forms, outward-to-inward affix combinations). Uses
                   (let* ((first-root (car roots-in-co))
                          (last-root (car (last roots-in-co)))
                          (extremal-co (if (eq first-root last-root)
-                                                  (list first-root)
-                                            (list first-root last-root)))
+                                          (list first-root)
+                                        (list first-root last-root)))
                          (extremal-form (append pre-subset extremal-co suf-subset-ordered)))
                     (unless (equal affixed-form extremal-form)
                       (push extremal-form candidates)))))))
@@ -1368,11 +1370,11 @@ heuristics (extremal forms, outward-to-inward affix combinations). Uses
       (remq nil (abv-morph-powerlist word-morphs)))))
 
 (defun daselt-abv--apply-word-variant (base-seq word-desc word-variant)
-                                        "Return a new sequence by substituting
+  "Return a new sequence by substituting
       WORD-VARIANT for a word in BASE-SEQ.
 
 WORD-DESC describes the target word's position in BASE-SEQ."
-                                        (let* ((positions (plist-get word-desc :morph-positions))
+  (let* ((positions (plist-get word-desc :morph-positions))
          (start (car positions))
          (end (car (last positions))))
     (append (cl-subseq base-seq 0 start)
@@ -1497,8 +1499,8 @@ WORD-DESC describes the target word's position in BASE-SEQ."
 ;;     table)
 
 (cl-defun daselt-abv--exit-if-suitable (cand+pos table layout &key context rep?)
-        ""
-        (and-let* ((lang (oref table language))
+  ""
+  (and-let* ((lang (oref table language))
              (full-cand+pos (append cand+pos context))
              (full-cand (mapcar #'car full-cand+pos))
              (cand-str (abv-typed-layout-morph-sequence-string full-cand layout lang))
@@ -1509,7 +1511,7 @@ WORD-DESC describes the target word's position in BASE-SEQ."
                                                           reverse-distillate-strings-cache))))
                     (or (not existing)
                         (cl-some (lambda (some-existing)
-                                         (abv-distill-unavoidable-string-collision-p table layout full-cand some-existing))
+                                   (abv-distill-unavoidable-string-collision-p table layout full-cand some-existing))
                                  existing)))))
              (is-free (and seq-unique str-unique-or-not-representable)))
     (throw 'found-distillate full-cand+pos)))
@@ -1661,11 +1663,11 @@ WORD-DESC describes the target word's position in BASE-SEQ."
 
 
 (cl-defmacro daselt-abv--run-unless-formal-separator-match (lang word-string sym &rest body)
-                                        ;; Let's do a quick check here to ensure we don't land in an infinite recursion.
-                                        `(if (string-match-p (abv-rx-to-string ,lang (abv-script-combined-separator-rx ,lang '(ms)))
+  ;; Let's do a quick check here to ensure we don't land in an infinite recursion.
+  `(if (string-match-p (abv-rx-to-string ,lang (abv-script-combined-separator-rx ,lang '(ms)))
                        ,word-string)
-                                                                                   (if ,sym
-                                                                                       (error "Word \"%s\" in word-sequence of symbol \"%s\" contains a word-separator" ,word-string ,(symbol-name sym))
+       (if ,sym
+           (error "Word \"%s\" in word-sequence of symbol \"%s\" contains a word-separator" ,word-string ,(symbol-name sym))
          (error "Word \"%s\" contains a word-separator" ,word-string))
      ,@body))
 
@@ -1745,8 +1747,7 @@ If RESET, reset the given RSEQS but don't clear out the previous distillate."
                                          (= (length words) 1)))
                        (choice (abv-language-table-distillation-choice-sequence
                                 rseq table (unless single-word? words)))
-                       (sorted-words (and words (abv-language-table-sort-words words table)))
-                       (prior-variants nil))
+                       (sorted-words (and words (abv-language-table-sort-words words table))))
                   (setq final-candidate
                         (catch 'found-distillate
                           (if single-word?
@@ -1795,6 +1796,7 @@ If RESET, reset the given RSEQS but don't clear out the previous distillate."
                                                    :context firsts-of-others
                                                    :continue t
                                                    :rep? rep?))
+                                                 (prior-variants base-variants)
                                                  current-variants)
 
                                             (cl-loop for var in prior-variants   ; Induction step.
@@ -1839,7 +1841,7 @@ If RESET, reset the given RSEQS but don't clear out the previous distillate."
 
 (cl-defmethod abv-distill ((table abv-language-table) (layout daselt-abv-layout)
                            &key (sync t) re-distill (beginning-only t) (directed-only t) rseqs (initial-level t) no-cache-refresh)
-        "Daselt-specific distillation algorithm using multi-word variation.
+  "Daselt-specific distillation algorithm using multi-word variation.
 
 This method implements the oplax distillation strategy. It processes all
 sequences in a stable, length-sorted order.
@@ -1853,23 +1855,23 @@ Representable sequences must yield unique distillate strings, while
 non-representable ones do not, though uniqueness is still preferred.
 
 When SYNC is nil, this operation runs in the background."
-        (if sync
-                  (daselt-abv--distill-helper table layout :rseqs rseqs :re-distill re-distill :beginning-only beginning-only :directed-only directed-only :initial-level initial-level :no-cache-refresh no-cache-refresh)
-          (let* ((lang (oref table language))
+  (if sync
+      (daselt-abv--distill-helper table layout :rseqs rseqs :re-distill re-distill :beginning-only beginning-only :directed-only directed-only :initial-level initial-level :no-cache-refresh no-cache-refresh)
+    (let* ((lang (oref table language))
            (lname (and lang (oref lang name)))
            (status-symbol (intern (format "abv-progress-distill-%s-%s-%s"
                                           (oref table name)
                                           (oref layout name)
                                           lname))))
       (eval `(progn
-                     (defvar ,status-symbol nil
-                       ,(format "Progress status for distilling table %s with layout %s for language %s."
+               (defvar ,status-symbol nil
+                 ,(format "Progress status for distilling table %s with layout %s for language %s."
                           (oref table name)
                           (oref layout name)
                           lname))
-                     (abv-run-in-background
-                               ,status-symbol
-                       (daselt-abv--distill-helper ,table ,layout :status-symbol ,status-symbol :beginning-only ,beginning-only :directed-only ,directed-only)))))))
+               (abv-run-in-background
+                   ,status-symbol
+                 (daselt-abv--distill-helper ,table ,layout :status-symbol ,status-symbol :beginning-only ,beginning-only :directed-only ,directed-only)))))))
 
 (cl-defmethod abv-typed-layout-embellished-sequence-string ((seq list) (layout daselt-abv-layout) (table abv-language-table) &key taken-strings)
   "Daselt method for
@@ -1909,13 +1911,15 @@ table's reverse distillate string cache."
         ;; Fallback: append a number to the base string.
         (let ((i 1))
           (cl-loop
-           do (let ((candidate (format "%s-%d" base-string i)))
-                (when (abv-distillate-string-unique-p candidate table)
+           do (let* ((base-string (mapconcat (lambda (dat) (cddr dat))
+                                             base-data))
+                     (candidate (format "%s-%d" base-string i)))
+                (when (cl-member candidate taken-strings :test #'string=)
                   (cl-return candidate))
                 (cl-incf i)))))))
 
 (cl-defmethod abv-typed-layout-morph-typing-string ((morph cons) (layout abv-typed-layout) (language abv-language) &key in-cue)
-          (let ((typing (abv-plain-value
+  (let ((typing (abv-plain-value
                  (abv-typed-layout-morph-typing morph layout
                                                 language :in-cue
                                                 in-cue))))
@@ -1929,9 +1933,9 @@ table's reverse distillate string cache."
                            (stringp (cdr typing)))
                       (daselt-coords-binding (car typing)))
                      (t (mapconcat (lambda (coords)
-                                             (if (and (daselt-coords-p (car coords))
+                                     (if (and (daselt-coords-p (car coords))
                                               (stringp (cdr coords)))
-                                                         (daselt-coords-binding
+                                         (daselt-coords-binding
                                           (car coords))
                                        (daselt-coords-binding
                                         coords)))
