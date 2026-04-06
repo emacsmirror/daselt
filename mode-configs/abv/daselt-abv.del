@@ -952,7 +952,6 @@ order. If none are free, choose by usage then ergonomic. Return coordinate."
     (cl-incf (gethash chosen-coord counts-hash 0))
     chosen-coord))
 
-
 (cl-defmethod abv-typed-layout-type-root ((layout daselt-abv-layout)
                                           (root string) table
                                           &optional separators shared-matrix
@@ -974,10 +973,7 @@ It stores and returns the chosen deep structure as a list of coordinate tuples
              (onep (and (< (length root) 4)))
              ;; (prefer-first-up-to (oref layout prefer-first-up-to))
              (base-seqs (daselt-abv--string-combinations root (if onep 1 2) (if onep 1 2)))
-<<<<<<< HEAD
 
-=======
->>>>>>> 49ec87926943ef077c3c649b851a9e4bf65cb00f
              ;; Pre-calculate valid sequence set for fast lookup
              (valid-seqs (abv-layout-generate-symbol-sequence-cache layout (if onep "r" "rr")))
              (valid-set (let ((h (make-hash-table :test 'equal)))
@@ -1063,8 +1059,8 @@ It stores and returns the chosen deep structure as a list of coordinate tuples
 
 (cl-defmethod abv-set-typings ((placevals list) (stats list)
                                &key separators table reset morphs)
-        "MORPHS overrides STATS."
-        (let* ((affixes (or morphs (mapcar #'car stats)))
+  "MORPHS overrides STATS."
+  (let* ((affixes (or morphs (mapcar #'car stats)))
          (used-coords (make-hash-table :test 'equal))
          (counts (make-hash-table :test 'equal))
 
@@ -1075,8 +1071,8 @@ It stores and returns the chosen deep structure as a list of coordinate tuples
          (paired-h (daselt-abv--placevals->coord-hash lower-paired-without-separators))
          (compl-h (daselt-abv--complement-hash univ-h paired-h))
          (sorted (if stats
-                                 (daselt-abv--sorted-affixes-by-frequency affixes stats)
-                         affixes))
+                     (daselt-abv--sorted-affixes-by-frequency affixes stats)
+                   affixes))
          (letter-base (daselt-abv--collect-letter-bases placevals))
          results)
 
@@ -1614,11 +1610,7 @@ WORD-DESC describes the target word's position in BASE-SEQ."
 ;;     (message "Daselt distillation complete for table %s." (oref table name))
 ;;     table)
 
-<<<<<<< HEAD
- (cl-defun daselt-abv--exit-if-suitable (full-cand+pos table layout &key rep?)
-=======
 (cl-defun daselt-abv--exit-if-suitable (full-cand+pos table layout &key rep?)
->>>>>>> 49ec87926943ef077c3c649b851a9e4bf65cb00f
   ""
   (and-let* ((lang (oref table language))
              (full-cand (mapcar #'car full-cand+pos))
@@ -1638,7 +1630,7 @@ WORD-DESC describes the target word's position in BASE-SEQ."
 
 
 
- (cl-defun daselt-abv--try-cands
+(cl-defun daselt-abv--try-cands
     (rseq choice table layout &key context variants continue rep?)
   (let* ((binding-specs
           (mapcar
@@ -1783,17 +1775,17 @@ WORD-DESC describes the target word's position in BASE-SEQ."
 
 
 (cl-defmacro daselt-abv--run-unless-formal-separator-match (lang word-string sym &rest body)
-    ;; Let's do a quick check here to ensure we don't land in an infinite recursion.
-    `(if (string-match-p (abv-rx-to-string ,lang (abv-script-combined-separator-rx ,lang '(ms)))
+  ;; Let's do a quick check here to ensure we don't land in an infinite recursion.
+  `(if (string-match-p (abv-rx-to-string ,lang (abv-script-combined-separator-rx ,lang '(ms)))
                        ,word-string)
-           (if ,sym
-               (error "Word \"%s\" in word-sequence of symbol \"%s\" contains a word-separator" ,word-string ,(symbol-name sym))
+       (if ,sym
+           (error "Word \"%s\" in word-sequence of symbol \"%s\" contains a word-separator" ,word-string ,(symbol-name sym))
          (error "Word \"%s\" contains a word-separator" ,word-string))
      ,@body))
 
 (cl-defun daselt-abv--distill-helper (table layout &key status-symbol re-distill
                                             beginning-only directed-only rseqs
-                                            (initial-level t) no-cache-refresh reset debug)
+                                            (initial-level t) no-cache-refresh reset)
   "Helper for `abv-distill' to run in a thread.
 
 This function encapsulates the core logic of the Daselt-specific distillation
@@ -1811,11 +1803,7 @@ If RESET, reset the given RSEQS but don't clear out the previous distillate."
          (script (oref lang script))
          (word-separator-regexp (abv-rx-to-string lang (abv-script-combined-separator-rx script '(ms))))
          (caches (if (and initial-level (not no-cache-refresh))
-<<<<<<< HEAD
                      (abv-language-table-set-distillation-caches table layout :statistics stats :rseqs rseqs :re-distill re-distill)
-=======
-                     (abv-language-table-set-distillation-caches table layout :beginning-only beginning-only :directed-only directed-only :statistics stats :rseqs rseqs :re-distill re-distill :debug debug)
->>>>>>> 49ec87926943ef077c3c649b851a9e4bf65cb00f
                    (oref table caches)))
          (new-rich (if (or (not rseqs)
                            (and initial-level (not no-cache-refresh)))
@@ -1977,13 +1965,8 @@ If RESET, reset the given RSEQS but don't clear out the previous distillate."
 
 
 (cl-defmethod abv-distill ((table abv-language-table) (layout daselt-abv-layout)
-<<<<<<< HEAD
                            &key (sync t) re-distill (beginning-only t) (directed-only t) rseqs (initial-level t) no-cache-refresh)
-    "Daselt-specific distillation algorithm using multi-word variation.
-=======
-                           &key (sync t) re-distill (beginning-only t) (directed-only t) rseqs (initial-level t) no-cache-refresh debug)
   "Daselt-specific distillation algorithm using multi-word variation.
->>>>>>> 49ec87926943ef077c3c649b851a9e4bf65cb00f
 
 This method implements the oplax distillation strategy. It processes all
 sequences in a stable, length-sorted order.
@@ -1997,34 +1980,23 @@ Representable sequences must yield unique distillate strings, while
 non-representable ones do not, though uniqueness is still preferred.
 
 When SYNC is nil, this operation runs in the background."
-<<<<<<< HEAD
-    (if sync
-          (daselt-abv--distill-helper table layout :rseqs rseqs :re-distill re-distill :beginning-only beginning-only :directed-only directed-only :initial-level initial-level :no-cache-refresh no-cache-refresh)
-      (let* ((lang (oref table language))
-=======
   (if sync
-      (daselt-abv--distill-helper table layout :rseqs rseqs :re-distill re-distill :beginning-only beginning-only :directed-only directed-only :initial-level initial-level :no-cache-refresh no-cache-refresh :debug debug)
+      (daselt-abv--distill-helper table layout :rseqs rseqs :re-distill re-distill :beginning-only beginning-only :directed-only directed-only :initial-level initial-level :no-cache-refresh no-cache-refresh)
     (let* ((lang (oref table language))
->>>>>>> 49ec87926943ef077c3c649b851a9e4bf65cb00f
            (lname (and lang (oref lang name)))
            (status-symbol (intern (format "abv-progress-distill-%s-%s-%s"
                                           (oref table name)
                                           (oref layout name)
                                           lname))))
       (eval `(progn
-                 (defvar ,status-symbol nil
-                   ,(format "Progress status for distilling table %s with layout %s for language %s."
+               (defvar ,status-symbol nil
+                 ,(format "Progress status for distilling table %s with layout %s for language %s."
                           (oref table name)
                           (oref layout name)
                           lname))
-<<<<<<< HEAD
-                 (abv-run-in-background
-                       ,status-symbol
-                   (daselt-abv--distill-helper ,table ,layout :status-symbol ,status-symbol :beginning-only ,beginning-only :directed-only ,directed-only)))))))
-=======
                (abv-run-in-background
                    ,status-symbol
-                 (daselt-abv--distill-helper ,table ,layout :status-symbol ,status-symbol :beginning-only ,beginning-only :directed-only ,directed-only :debug debug)))))))
+                 (daselt-abv--distill-helper ,table ,layout :status-symbol ,status-symbol :beginning-only ,beginning-only :directed-only ,directed-only)))))))
 
 (defun my-one-hot (dim idx)
   "Return a list of length DIM with t at IDX and nil elsewhere."
@@ -2040,29 +2012,13 @@ When SYNC is nil, this operation runs in the background."
                                      collect (if (= k i)
                                                  (my-one-hot d j)
                                                (make-list d nil))))))))
->>>>>>> 49ec87926943ef077c3c649b851a9e4bf65cb00f
-
- (defun my-one-hot (dim idx)
-   "Return a list of length DIM with t at IDX and nil elsewhere."
-   (cl-loop for k below dim collect (and (= k idx) t)))
-
- (defun make-search-rings (len &optional dim)
-   "Return the rings for sequences of length LEN over DIM positions (default 3)."
-   (let ((d (or dim 3)))
-     (cons nil
-           (cl-loop for j below d append
-                    (cl-loop for i from (1- len) downto 0 collect
-                             (cl-loop for k below len
-                                      collect (if (= k i)
-                                                  (my-one-hot d j)
-                                                (make-list d nil))))))))
 
 
 (cl-defmethod abv-typed-layout-embellished-sequence-string ((seq list)
                                                             (layout daselt-abv-layout)
                                                             (table abv-language-table)
                                                             &key taken-strings)
-                    "Daselt method for
+  "Daselt method for
                 `abv-typed-layout-embellished-sequence-string'.
 
 This method uses `daselt-abv--embellish' to systematically generate variations
@@ -2113,8 +2069,6 @@ table's reverse distillate string cache."
                        (not (cl-member candidate taken-strings :test #'string=)))
                   (setq final-string candidate)
                   (throw 'found-unique t)))))
-<<<<<<< HEAD
-=======
 
           ;; (if onep
           ;;     (dolist (candidate (abv-layout-generate-symbol-sequence-cache layout "r"))
@@ -2131,7 +2085,7 @@ table's reverse distillate string cache."
                      do (cl-incf i))))))
 
     (or final-string
-        ;; Fallback: and a ␠-sign.
+        ;; Fallback: add a ␠-sign.
         (let* ((base-string (mapconcat (lambda (dat) (cddar dat))
                                        base-data))
                (fallback (concat base-string "␠")))
@@ -2144,42 +2098,13 @@ table's reverse distillate string cache."
                     (when (not (cl-member candidate taken-strings :test #'string=))
                       (cl-return candidate))
                     (cl-incf i)))))))))
->>>>>>> 49ec87926943ef077c3c649b851a9e4bf65cb00f
 
-          ;; (if onep
-          ;;     (dolist (candidate (abv-layout-generate-symbol-sequence-cache layout "r"))
-          ;;       (when (not (cl-member candidate taken-strings :test #'string=))
-          ;;         (setq final-string candidate)
-          ;;         (throw 'found-unique t))))
-
-          (let ((i 0)) ; Try by appending numbers.
-            (cl-loop do (dolist (candidate found-cands)
-                          (let ((emb-cand (format "%s␠%s" candidate (if (> i 0) i ""))))
-                            (when (not (cl-member emb-cand taken-strings :test #'string=))
-                              (setq final-string emb-cand)
-                              (throw 'found-unique t))))
-                     do (cl-incf i))))))
-
-    (or final-string
-        ;; Fallback: and a ␠-sign.
-        (let* ((base-string (mapconcat (lambda (dat) (cddar dat))
-                                       base-data))
-               (fallback (concat base-string "␠")))
-          (if (not (cl-member fallback taken-strings :test #'string=))
-              fallback
-            ;; Fallback: append a number after ␠.
-            (let ((i 1))
-              (cl-loop
-               do (let* ((candidate (format "%s␠%d" base-string i)))
-                    (when (not (cl-member candidate taken-strings :test #'string=))
-                      (cl-return candidate))
-                    (cl-incf i)))))))))
 
 (cl-defmethod abv-typed-layout-morph-typing-string ((morph cons)
                                                     (layout abv-typed-layout)
                                                     (language abv-language)
                                                     &key in-cue)
-                                    (let ((typing (abv-plain-value
+                                        (let ((typing (abv-plain-value
                  (abv-typed-layout-morph-typing morph layout
                                                 language :in-cue
                                                 in-cue))))
@@ -2193,9 +2118,9 @@ table's reverse distillate string cache."
                            (stringp (cdr typing)))
                       (daselt-coords-binding (car typing)))
                      (t (mapconcat (lambda (coords)
-                                                                       (if (and (daselt-coords-p (car coords))
+                                                                           (if (and (daselt-coords-p (car coords))
                                               (stringp (cdr coords)))
-                                                                                                             (daselt-coords-binding
+                                                                                                                     (daselt-coords-binding
                                           (car coords))
                                        (daselt-coords-binding
                                         coords)))
