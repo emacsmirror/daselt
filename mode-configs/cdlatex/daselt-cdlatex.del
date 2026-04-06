@@ -27,10 +27,10 @@
 ;;; Code:
 
 (defun daselt-cdlatex-math-symbol ()
-  "This is a modified version of cdlatex-math-symbol that ensures no math
+    "This is a modified version of cdlatex-math-symbol that ensures no math
 delimiters are inserted when it is used in the minibuffer and during searches."
-  (interactive)
-  (let* ((cell (cdlatex-read-char-with-help
+    (interactive)
+    (let* ((cell (cdlatex-read-char-with-help
                 cdlatex-math-symbol-alist-comb
                 1 cdlatex-math-symbol-no-of-levels
                 "Math symbol level %d of %d: "
@@ -45,7 +45,7 @@ delimiters are inserted when it is used in the minibuffer and during searches."
     (if (or (not symbol)
             (not (stringp symbol))
             (equal symbol ""))
-        (error "No such math symbol %c on level %d" char level))
+            (error "No such math symbol %c on level %d" char level))
 
     (unless (or (derived-mode-p 'minibuffer-mode)
                 (derived-mode-p 'isearch-mode))
