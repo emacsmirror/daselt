@@ -1482,11 +1482,11 @@ heuristics (extremal forms, outward-to-inward affix combinations). Uses
       (remq nil (abv-morph-powerlist word-morphs)))))
 
 (defun daselt-abv--apply-word-variant (base-seq word-desc word-variant)
-  "Return a new sequence by substituting
+    "Return a new sequence by substituting
       WORD-VARIANT for a word in BASE-SEQ.
 
 WORD-DESC describes the target word's position in BASE-SEQ."
-  (let* ((positions (plist-get word-desc :morph-positions))
+    (let* ((positions (plist-get word-desc :morph-positions))
          (start (car positions))
          (end (car (last positions))))
     (append (cl-subseq base-seq 0 start)
@@ -1610,7 +1610,7 @@ WORD-DESC describes the target word's position in BASE-SEQ."
 ;;     (message "Daselt distillation complete for table %s." (oref table name))
 ;;     table)
 
-(cl-defun daselt-abv--exit-if-suitable (full-cand+pos table layout &key rep?)
+(cl-defun daselt-abv--exit-if-suitable (full-cand+pos table layout &key rep? max?)
   ""
   (and-let* ((lang (oref table language))
              (full-cand (mapcar #'car full-cand+pos))
@@ -1622,9 +1622,10 @@ WORD-DESC describes the target word's position in BASE-SEQ."
                   (let ((existing (gethash cand-str (oref (oref table caches)
                                                           reverse-distillate-strings-cache))))
                     (or (not existing)
-                        (cl-some (lambda (some-existing)
-                                   (abv-distill-unavoidable-string-collision-p table layout full-cand some-existing))
-                                 existing)))))
+                        (and (not max?)
+                             (cl-some (lambda (some-existing)
+                                        (abv-distill-unavoidable-string-collision-p table layout full-cand some-existing))
+                                      existing))))))
              (is-free (and seq-unique str-unique-or-not-representable)))
     (throw 'found-distillate full-cand+pos)))
 
@@ -1672,21 +1673,22 @@ WORD-DESC describes the target word's position in BASE-SEQ."
 
     (named-let recur ((runlist nil)
                       (run-bindings new-run-bindings)
-                      (rep? rep?))
+                      (rep? rep?)
+                      (max? t))
 
       (if run-bindings
-          (let ((possible-subsets (car run-bindings))
-                (future-variations (cdr run-bindings)))
+          (let  ((possible-subsets (car run-bindings))
+                 (future-variations (cdr run-bindings)))
 
             (dolist (type-subset possible-subsets)
               (let ((new-runlist (append runlist type-subset)))
-                (recur new-runlist future-variations rep?))))
+                (recur new-runlist future-variations rep? (and max? (not continue) type-subset)))))
 
         (let* ((cand-seq runlist)
                (full-cand+pos (cl-union cand-seq context :test #'equal)))
           (when (and cand-seq (car cand-seq) (not (equal full-cand+pos context)))
             (daselt-abv--exit-if-suitable
-             cand-seq table layout :rep? rep?)
+             cand-seq table layout :rep? rep? :max? max?)
             (push (cl-union cand-seq context :test #'equal) new-variants)))))
 
     (if continue
@@ -1798,6 +1800,10 @@ progress tracker used by `abv-run-in-background'.
 If RESET, reset the given RSEQS but don't clear out the previous distillate."
   (if initial-level (message "Starting Daselt distillation for table %s..." (oref table name)))
 
+  (when re-distill
+    (oset table distillate (make-hash-table :test 'equal))
+    (setq daselt-abv-undistilled nil))
+
   (let* ((stats (abv-language-read-statistics table layout))
          (lang (oref table language))
          (script (oref lang script))
@@ -1828,10 +1834,6 @@ If RESET, reset the given RSEQS but don't clear out the previous distillate."
     (when status-symbol
       (setf (slot-value status-symbol 'target-count) overall-count)
       (setf (slot-value status-symbol 'current-type) "distilling"))
-
-    (when re-distill
-      (oset table distillate (make-hash-table :test 'equal))
-      (setq daselt-abv-undistilled nil))
 
     ;; 1. Partition sequences into representable and non-representable using the cue-table for 3-letter words.
     (cl-loop for current-count from 0 to (1- (length new-rich))
@@ -2078,6 +2080,11 @@ table's reverse distillate string cache."
 
           (let ((i 0)) ; Try by appending numbers.
             (cl-loop do (dolist (candidate found-cands)
+                          (let ((emb-cand (format "%s␟%s" candidate (if (> i 0) i ""))))
+                            (when (not (cl-member emb-cand taken-strings :test #'string=))
+                              (setq final-string emb-cand)
+                              (throw 'found-unique t))))
+                     do (dolist (candidate found-cands)
                           (let ((emb-cand (format "%s␠%s" candidate (if (> i 0) i ""))))
                             (when (not (cl-member emb-cand taken-strings :test #'string=))
                               (setq final-string emb-cand)
@@ -2088,13 +2095,13 @@ table's reverse distillate string cache."
         ;; Fallback: add a ␠-sign.
         (let* ((base-string (mapconcat (lambda (dat) (cddar dat))
                                        base-data))
-               (fallback (concat base-string "␠")))
+               (fallback (concat base-string "␟")))
           (if (not (cl-member fallback taken-strings :test #'string=))
               fallback
             ;; Fallback: append a number after ␠.
             (let ((i 1))
               (cl-loop
-               do (let* ((candidate (format "%s␠%d" base-string i)))
+               do (let* ((candidate (format "%s␟%d" base-string i)))
                     (when (not (cl-member candidate taken-strings :test #'string=))
                       (cl-return candidate))
                     (cl-incf i)))))))))
