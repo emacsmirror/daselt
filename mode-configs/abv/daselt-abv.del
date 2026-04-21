@@ -1362,33 +1362,33 @@ STATUS-SYMBOL is an optional progress tracker used by `abv-run-in-background'."
 ;;;; Distillation
 (cl-defmethod abv-typed-layout-morph-sequence-string ((seq list) (layout daselt-abv-layout)
                                                       (language abv-language) &key not-cued)
-    "Daselt method for `abv-typed-layout-morph-sequence-string'.
+                    "Daselt method for `abv-typed-layout-morph-sequence-string'.
 
 Can also handle coords and coord- and placeval-sequences in the LAYOUT's graph
 for LANGUAGE.
 
 If no typing can be found for a morph, uses the empty string."
-    (let* ((graph (abv-typed-layout-language-typing-graph layout language))
+                    (let* ((graph (abv-typed-layout-language-typing-graph layout language))
          (in-cue (and (not not-cued)
                       (= 1 (length seq)) ; Assume it's in the cue if it's a three-letter word sequence.
                       (= 3 (length (caar seq)))))
          (result (mapconcat (lambda (morph)
-                                (let* ((type (cdr morph))
+                                                (let* ((type (cdr morph))
                                      (abs (if (or in-cue (cl-member type '(morph-separator formal))) ; There should be no abstractions for separators, we'll just use them as-is. Also none for cued sequences.
 
-                                                  (car morph)
-                                              (abv-morph-abstraction morph language)))
+                                                                                  (car morph)
+                                                              (abv-morph-abstraction morph language)))
                                      (typing (abv-typed-layout-morph-typing abs type graph))
                                      (plain-typing (abv-plain-value typing)))
                                 (if typing
-                                        (cond ((stringp plain-typing)
+                                                                        (cond ((stringp plain-typing)
                                            plain-typing)
                                           ((daselt-coords-p plain-typing)
                                            (daselt-coords-binding plain-typing))
                                           ((cl-every #'daselt-coords-p plain-typing)
                                            (mapconcat #'daselt-coords-binding plain-typing))
                                           ((cl-every (lambda (plv)
-                                                         (and (consp plv)
+                                                                         (and (consp plv)
                                                             (daselt-coords-p (car plv))))
                                                      plain-typing)
                                            (mapconcat (lambda (plv) (daselt-coords-binding (car plv)))
@@ -1397,9 +1397,9 @@ If no typing can be found for a morph, uses the empty string."
                             seq)))
     ;; If no cued symbol has been found, try un-cued ones.
     (if (daselt-base-string-exists-and-nonempty result)
-            result
-        (if in-cue
-              (abv-typed-layout-morph-sequence-string seq layout language :not-cued t)))))
+                                            result
+                        (if in-cue
+                                              (abv-typed-layout-morph-sequence-string seq layout language :not-cued t)))))
 
 
 ;;;; Distillation helpers
@@ -1418,18 +1418,18 @@ If no typing can be found for a morph, uses the empty string."
 
 
 (defun daselt-abv--word-choice-first (word-desc choice-positions)
-    "Return the first-choice morph and its global position for WORD-DESC.
+                    "Return the first-choice morph and its global position for WORD-DESC.
 
 If no choice position falls within the word's morph span, this falls back to the
 very first morph of the word. The return value is a cons `(GLOBAL-POSITION .
 MORPH)'."
-    (let* ((word-positions (plist-get word-desc :morph-positions))
+                    (let* ((word-positions (plist-get word-desc :morph-positions))
          (word-morphs (plist-get word-desc :morphs))
          (intersection (cl-intersection (copy-sequence word-positions)
                                         (copy-sequence choice-positions)))
          (best-pos (if intersection
-                           (apply #'min intersection)
-                       (car word-positions))))
+                                                           (apply #'min intersection)
+                                       (car word-positions))))
     (cons best-pos (nth (cl-position best-pos word-positions) word-morphs))))
 
 
@@ -1611,23 +1611,21 @@ WORD-DESC describes the target word's position in BASE-SEQ."
 ;;     (message "Daselt distillation complete for table %s." (oref table name))
 ;;     table)
 
-(cl-defun daselt-abv--exit-if-suitable (full-cand+pos table layout &key rep? max?)
+(cl-defun daselt-abv--exit-if-suitable (full-cand+pos table layout &key rep? max?
+                                                      )
   ""
   (and-let* ((lang (oref table language))
              (full-cand (mapcar #'car (sort full-cand+pos :key #'cdr)))
              (cand-str (abv-typed-layout-morph-sequence-string full-cand layout lang))
              (seq-contains-root (cl-some (lambda (morph) (eq 'root (cdr morph))) full-cand))
              (seq-unique (abv-distillate-sequence-unique-p full-cand table))
-             (str-unique-or-not-representable
+             (str-unique-or-maximal
               (or (not rep?)
                   (let ((existing (gethash cand-str (oref (oref table caches)
                                                           reverse-distillate-strings-cache))))
                     (or (not existing)
-                        (and (not max?)
-                             (cl-some (lambda (some-existing)
-                                        (abv-distill-unavoidable-string-collision-p table layout full-cand some-existing))
-                                      existing))))))
-             (is-free (and seq-unique str-unique-or-not-representable)))
+                        max?))))
+             (is-free (and seq-unique str-unique-or-maximal)))
     (throw 'found-distillate full-cand+pos)))
 
 
@@ -1675,15 +1673,18 @@ WORD-DESC describes the target word's position in BASE-SEQ."
     (named-let recur ((runlist nil)
                       (run-bindings new-run-bindings)
                       (rep? rep?)
-                      (max? t))
+                      (max? (not continue)))
 
       (if run-bindings
           (let  ((possible-subsets (car run-bindings))
                  (future-variations (cdr run-bindings)))
 
-            (dolist (type-subset possible-subsets)
-              (let ((new-runlist (append runlist type-subset)))
-                (recur new-runlist future-variations rep? (and max? (not continue) type-subset)))))
+            (cl-loop for type-subset in possible-subsets
+                     do (let ((new-runlist (append runlist type-subset)))
+                          (recur new-runlist future-variations rep? nil))
+                     finally do (if max?
+                                    (let ((new-runlist (append runlist (car (last possible-subsets)))))
+                                      (recur new-runlist future-variations rep? t)))))
 
         (let* ((cand-seq runlist)
                (full-cand+pos (cl-union cand-seq context :test #'equal)))
@@ -1778,11 +1779,11 @@ WORD-DESC describes the target word's position in BASE-SEQ."
 
 
 (cl-defmacro daselt-abv--run-unless-formal-separator-match (lang word-string sym &rest body)
-        ;; Let's do a quick check here to ensure we don't land in an infinite recursion.
-        `(if (string-match-p (abv-rx-to-string ,lang (abv-script-combined-separator-rx ,lang '(ms)))
+                  ;; Let's do a quick check here to ensure we don't land in an infinite recursion.
+                  `(if (string-match-p (abv-rx-to-string ,lang (abv-script-combined-separator-rx ,lang '(ms)))
                        ,word-string)
-                   (if ,sym
-                       (error "Word \"%s\" in word-sequence of symbol \"%s\" contains a word-separator" ,word-string ,(symbol-name sym))
+                                       (if ,sym
+                                           (error "Word \"%s\" in word-sequence of symbol \"%s\" contains a word-separator" ,word-string ,(symbol-name sym))
          (error "Word \"%s\" contains a word-separator" ,word-string))
      ,@body))
 
@@ -1886,31 +1887,32 @@ If RESET, reset the given RSEQS but don't clear out the previous distillate."
                                                                        :morph-sequence word-morph-seq
                                                                        :composite-string word-string
                                                                        :word-sequence (list word-plist)))
-                                                 (word-dist (or (mapcar (lambda (cns)
-                                                                          (cons (car cns) (+ word-beginning)))
-                                                                        (abv-language-table-get-distillate-sequence
-                                                                         table word-morph-seq t))
+                                                 (word-dist (mapcar (lambda (cns)
+                                                                      (cons (car cns) (+ word-beginning (cdr cns))))
 
-                                                                ;; 3. Create a distillate if none is found
-                                                                ;; (i. e. for one-word sequences).
-                                                                ;; Let's check the word string really doesn't contain
-                                                                ;; word-separators, or we might run an infinite loop.
-                                                                (and
-                                                                 (if
-                                                                     (string-match-p
-                                                                      (abv-rx-to-string lang (abv-script-combined-separator-rx lang '(ms)))
-                                                                      word-string)
-                                                                     (if sym
-                                                                         (error
-                                                                          "Word \"%s\" in word-sequence of symbol \"%s\" contains a word-separator"
-                                                                          word-string "sym")
-                                                                       (error "Word \"%s\" contains a word-separator" word-string))
-                                                                   (abv-distill table layout :initial-level nil :sync t :beginning-only
-                                                                                beginning-only :directed-only directed-only :re-distill nil
-                                                                                :rseqs (list rich-word-morph-seq)))
+                                                                    (or (abv-language-table-get-distillate-sequence
+                                                                         table word-morph-seq t)
 
-                                                                 (abv-language-table-get-distillate-sequence
-                                                                  table word-morph-seq t))))
+                                                                        ;; 3. Create a distillate if none is found
+                                                                        ;; (i. e. for one-word sequences).
+                                                                        ;; Let's check the word string really doesn't contain
+                                                                        ;; word-separators, or we might run an infinite loop.
+                                                                        (and
+                                                                         (if
+                                                                             (string-match-p
+                                                                              (abv-rx-to-string lang (abv-script-combined-separator-rx lang '(ms)))
+                                                                              word-string)
+                                                                             (if sym
+                                                                                 (error
+                                                                                  "Word \"%s\" in word-sequence of symbol \"%s\" contains a word-separator"
+                                                                                  word-string "sym")
+                                                                               (error "Word \"%s\" contains a word-separator" word-string))
+                                                                           (abv-distill table layout :initial-level nil :sync t :beginning-only
+                                                                                        beginning-only :directed-only directed-only :re-distill nil
+                                                                                        :rseqs (list rich-word-morph-seq)))
+
+                                                                         (abv-language-table-get-distillate-sequence
+                                                                          table word-morph-seq t)))))
 
                                                  (firsts-of-others
                                                   (mapcar (lambda (plist)
@@ -1972,7 +1974,7 @@ If RESET, reset the given RSEQS but don't clear out the previous distillate."
 
 (cl-defmethod abv-distill ((table abv-language-table) (layout daselt-abv-layout)
                            &key (sync t) re-distill (beginning-only t) (directed-only t) rseqs (initial-level t) no-cache-refresh reset)
-    "Daselt-specific distillation algorithm using multi-word variation.
+            "Daselt-specific distillation algorithm using multi-word variation.
 
 This method implements the oplax distillation strategy. It processes all
 sequences in a stable, length-sorted order.
@@ -1986,23 +1988,23 @@ Representable sequences must yield unique distillate strings, while
 non-representable ones do not, though uniqueness is still preferred.
 
 When SYNC is nil, this operation runs in the background."
-    (if sync
-          (daselt-abv--distill-helper table layout :rseqs rseqs :re-distill re-distill :beginning-only beginning-only :directed-only directed-only :initial-level initial-level :no-cache-refresh no-cache-refresh :reset reset)
-      (let* ((lang (oref table language))
+            (if sync
+                          (daselt-abv--distill-helper table layout :rseqs rseqs :re-distill re-distill :beginning-only beginning-only :directed-only directed-only :initial-level initial-level :no-cache-refresh no-cache-refresh :reset reset)
+              (let* ((lang (oref table language))
            (lname (and lang (oref lang name)))
            (status-symbol (intern (format "abv-progress-distill-%s-%s-%s"
                                           (oref table name)
                                           (oref layout name)
                                           lname))))
       (eval `(progn
-                 (defvar ,status-symbol nil
-                   ,(format "Progress status for distilling table %s with layout %s for language %s."
+                         (defvar ,status-symbol nil
+                           ,(format "Progress status for distilling table %s with layout %s for language %s."
                           (oref table name)
                           (oref layout name)
                           lname))
-                 (abv-run-in-background
-                       ,status-symbol
-                   (daselt-abv--distill-helper ,table ,layout :status-symbol ,status-symbol :beginning-only ,beginning-only :directed-only ,directed-only :reset ,reset)))))))
+                         (abv-run-in-background
+                                       ,status-symbol
+                           (daselt-abv--distill-helper ,table ,layout :status-symbol ,status-symbol :beginning-only ,beginning-only :directed-only ,directed-only :reset ,reset)))))))
 
 (defun my-one-hot (dim idx)
   "Return a list of length DIM with t at IDX and nil elsewhere."
