@@ -110,7 +110,7 @@
 ;;;; reftex-toc-mode
 ;;;; reftex-toc
 (reftex-toc
-(reftex-toc-mode-map
+ (reftex-toc-mode-map
 ;;;;; Coordinates
 ;;;;;;; 1
 ;;;;;;;; 1-0
@@ -171,7 +171,7 @@
 
 ;;;; reftex-sel
 (reftex-sel
-(reftex-select-label-mode-map
+ (reftex-select-label-mode-map
 ;;;;; Coordinates
 ;;;;;;; 1
 ;;;;;;;; 1--1
