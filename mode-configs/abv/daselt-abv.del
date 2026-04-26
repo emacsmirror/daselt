@@ -1164,7 +1164,7 @@ language name. Return the graph."
 
 (defun daselt-abv--set-typings-helper (layout stats parse-data graph
                                               &optional status-symbol reset)
-  "Helper for `abv-set-typings' to run in a thread.
+        "Helper for `abv-set-typings' to run in a thread.
 
 This function encapsulates the core logic of building a morph-sign-graph from
 STATS for LAYOUT. It promotes frequent three-letter words to cues and generates
@@ -1173,7 +1173,7 @@ deep structures for other roots.
 PARSE-DATA is an optional `abv-parse-data' instance used for separator
 information. If EMPTY-CACHE? is non-nil, relevant caches are cleared.
 STATUS-SYMBOL is an optional progress tracker used by `abv-run-in-background'."
-  (let* ((separators (if parse-data (daselt-abv--parse-data-separators parse-data)))
+        (let* ((separators (if parse-data (daselt-abv--parse-data-separators parse-data)))
          (lang (oref stats language))
          (rf (ignore-errors (oref stats root-frequency)))
          (rwf (ignore-errors (oref stats root-word-frequency)))
@@ -1183,10 +1183,10 @@ STATUS-SYMBOL is an optional progress tracker used by `abv-run-in-background'."
                        (let ((freq (abv-layout-alist->hash rwf)))
                          (cl-sort (cl-remove-if-not
                                    (lambda (r)
-                                     (or (and (= (length r) 3)
+                                           (or (and (= (length r) 3)
                                               (abv-language-word-p lang r))
                                          (save-match-data
-                                           (string-match (rx string-start
+                                                 (string-match (rx string-start
                                                              (group not-newline
                                                                     not-newline
                                                                     not-newline)
@@ -1197,23 +1197,23 @@ STATUS-SYMBOL is an optional progress tracker used by `abv-run-in-background'."
                                                          r))))
                                    (mapcar #'car rwf))
                                   (lambda (a b)
-                                    (let ((fa (gethash a freq 0)) (fb (gethash b freq 0)))
+                                          (let ((fa (gethash a freq 0)) (fb (gethash b freq 0)))
                                       (> fa fb)))))))
          (ordered (when (and (listp rf) (> (length rf) 0))
                     (cl-sort (copy-sequence rf)
                              (lambda (a b)
-                               (let ((ca (cdr a)) (cb (cdr b))
+                                     (let ((ca (cdr a)) (cb (cdr b))
                                      (sa (car a)) (sb (car b)))
                                  (if (/= ca cb) (> ca cb)
                                    (if (/= (length sa) (length sb))
-                                       (< (length sa) (length sb))
-                                     (> ca cb))))))))
+                                                   (< (length sa) (length sb))
+                                           (> ca cb))))))))
          (weights (oref layout weights))
          (letter-freq (oref weights letter-weights)))
 
     (let ((separators (daselt-abv--parse-data-separators parse-data)))
       (mapc (lambda (type)
-              (let* ((affix-frequency (slot-value stats (intern (concat (symbol-name type)
+                    (let* ((affix-frequency (slot-value stats (intern (concat (symbol-name type)
                                                                         "-frequency"))))
                      (freqs (daselt-abv--normalize-frequencies affix-frequency))
                      (affix-placevals (slot-value layout (intern (concat (symbol-name type)
@@ -2089,7 +2089,7 @@ table's reverse distillate string cache."
                                        (cons (cons char idx)
                                              (cons coords (char-to-string char))))
                                      base-chars (daselt-base-cardinal base-length) base-coords)))
-         (onep (and (= 1 (length base-data)) ; Both string and morph-sequence have length 1.
+         (onep (and (= 1 (length (car base-data))) ; Both string and morph-sequence have length 1.
                     (= 1 (length (cddaar base-data)))))
          (embellishment-search-rings
           (make-search-rings (length base-data)))
