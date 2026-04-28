@@ -1,5 +1,12 @@
-;;;; ekg-notes-mode-map
-`
+;;;; ekg-capture-mode-map
+(ekg-capture-mode-map
+;;;;; Coordinates
+;;;;;; C-
+;;;;;;; C-4
+;;;;;;;; C-4-1
+ (("C-" . (4 1 -2)) . #'ekg-note-remove-tag)
+ (("C-" . (4 1 2)) . #'ekg-note-add-tag))
+
 ;;;; ekg-notes-mode-map
 (ekg-notes-mode-map
 ;;;;; Coordinates
