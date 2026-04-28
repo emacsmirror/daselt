@@ -2093,11 +2093,8 @@ table's reverse distillate string cache."
                     (= 1 (length (cddaar base-data)))))
          (embellishment-search-rings
           (make-search-rings (length base-data)))
-         (valid-seqs (abv-layout-generate-symbol-sequence-cache
-                      layout (if onep "S"
-                               (concat "p"
-                                       (apply #'concat (dotimes (_i (max 0 (- base-length 2))) "T?"))
-                                       "s"))))
+         ;; (valid-seqs (abv-layout-generate-symbol-sequence-cache
+         ;;              layout ))
          final-string)
 
     (unless onep  ; If it should have a one-symbol abbrev, don't try to use another symbol, or it might mess up the relation to the cue-table.
@@ -2106,16 +2103,27 @@ table's reverse distillate string cache."
           (dolist (ring embellishment-search-rings)
             (let* ((embellished-typings (daselt-abv--embellish base-data ring))
                    (embellished-strings (mapcar (lambda (typings)
-                                                  (let ((pv-seq (mapcar #'cdr typings)))
-                                                    (when (cl-member pv-seq valid-seqs)
+                                                  (let* ((pv-seq (mapcar #'cdr typings)))
+                                                    (when (mapc (lambda (rpv) ; Let's filter out invalid embellishments by checking that each morph gets a right placeval.
+                                                                  (and-let* ((meta (car rpv))
+                                                                             (pv (cdr rpv))
+                                                                             (idx (cdr meta))
+                                                                             (orig (nth idx seq))
+                                                                             (type (cdr orig))
+                                                                             (slot-sym (if (memq type `(formal morph-separator))
+                                                                                           `separator-placevals
+                                                                                         (intern (concat (symbol-name type) "-placevals"))))
+                                                                             (type-pvs (slot-value layout slot-sym)))
+                                                                    (member pv type-pvs)))
+                                                                typings)
                                                       (mapconcat (lambda (pv)
                                                                    (cdr pv))
                                                                  pv-seq))))
                                                 embellished-typings)))
               (setq found-cands (append found-cands embellished-strings))
               (dolist (candidate embellished-strings)
-                (when (and
-                       (not (cl-member candidate taken-strings :test #'string=)))
+                (when (and candidate
+                           (not (cl-member candidate taken-strings :test #'string=)))
                   (setq final-string candidate)
                   (throw 'found-unique t)))))
 
