@@ -433,31 +433,76 @@ The score penalizes off-home rows, outer columns, and harder-to-reach layers."
   "Return a list of layers in accessibility order; if COMPLEMENTP, start with 2."
   (if complementp '(2 1 4 6 5 7 3 8) '(1 2 4 6 5 7 3 8)))
 
-(defun daselt-abv--neighbors (r c layers)
-  "Return nearby coordinates around (R,C) across LAYERS (same, adj rows/cols)."
-  (-filter (lambda (coords)
-             (let* ((row (nth 1 coords))
-                    (col (nth 2 coords))
-                    (ra (abs row))
-                    (ca (abs col)))
-               (and (<= ra 1) ; Filter out invalid coords
-                    (<= ca 5)
-                    (not (or (and (= 1 row)
-                                  (= 1 ca))
-                             (and (not (= 1 row))
-                                  (= 0 col)))))))
-           (let ((coords '()))
-             (dolist (L layers) (push (list L r c) coords))
-             (dolist (dr '(-1 1)) (dolist (L layers) (push (list L (+ r dr) c) coords)))
-             (dolist (dc '(-1 1)) (dolist (L layers) (push (list L r (+ c dc)) coords)))
-             (nreverse coords))))
+(cl-defmethod abv-layout-neighbors (layout coords &key layers sortfun)
+      "Return nearby coordinates around a daselt-coords triple.
+
+Candidates are sorted by SORTFUN, or by same-column, same-row, same-layer
+priority if SORTFUN is not provided. Lower layers in the layout's `layer-pairs'
+come before upper layers and the layer order is induced by that of the slot's
+layer pairs. Upper rows come before lower.
+
+If LAYERS is given, restrict to those layers, otherwise use 1-8."
+      (pcase-let ((`(,l ,r ,c) coords))
+    (let* ((layers (or layers (daselt-base-cardinal 8 t)))
+           (lower-layers (mapcar #'car (oref layout layer-pairs)))
+           (upper-layers (mapcar #'cdr (oref layout layer-pairs)))
+           (valid-rows (list r (1+ r) (1- r)))
+           (valid-cols (list c (1+ c) (1- c)))
+           (neighbors nil))
+      (dolist (L layers)
+        (dolist (row valid-rows)
+          (when (and (<= (abs row) 1) (<= (abs c) 5))
+            (cl-pushnew (list L row c) neighbors :test #'equal)))
+        (dolist (col valid-cols)
+          (when (and (<= (abs r) 1) (<= (abs col) 5))
+            (cl-pushnew (list L r col) neighbors :test #'equal))))
+      (setq neighbors (cl-remove-if (lambda (coord)
+                                          (or (and (= 1 (nth 1 coord))
+                                               (= 1 (abs (nth 2 coord))))
+                                          (and (not (= 1 (nth 1 coord)))
+                                               (= 0 (nth 2 coord)))))
+                                    neighbors))
+      (sort neighbors
+            :lessp (or sortfun
+                       (lambda (a b)
+                             (pcase-let ((`(,layer1 ,row1 ,col1) a)
+                                     (`(,layer2 ,row2 ,col2) b))
+                           (cond ((and (= col1 c) (not (= col2 c)))
+                                  t)
+                                 ((and (= col2 c) (not (= col1 c)))
+                                  nil)
+                                 ((and (= row1 r) (not (= row2 r)))
+                                  t)
+                                 ((and (= row2 r) (not (= row1 r)))
+                                  nil)
+                                 ((and (= layer1 l) (not (= layer2 l)))
+                                  t)
+                                 ((and (= layer2 l) (not (= layer1 l)))
+                                  nil)
+                                 ((and (memql layer1 lower-layers)
+                                       (not (memql layer2 lower-layers)))
+                                  t)
+                                 ((and (memql layer2 lower-layers)
+                                       (not (memql layer1 lower-layers)))
+                                  nil)
+                                 ((or (and (cl-position layer1 lower-layers)
+                                           (cl-position layer2 lower-layers)
+                                           (< (cl-position layer1 lower-layers)
+                                              (cl-position layer2 lower-layers)))
+                                      (and (cl-position layer1 upper-layers)
+                                           (cl-position layer2 upper-layers)
+                                           (< (cl-position layer1 upper-layers)
+                                              (cl-position layer2 upper-layers))))
+                                  t)
+                                 ((< row1 row2)
+                                  t)))))))))
 
 (defun daselt-abv--collect-letter-bases (placevals)
-  "Map lowercase letter -> a preferred base coordinate from PLACEVALS.
+      "Map lowercase letter -> a preferred base coordinate from PLACEVALS.
 
 Preference is for layer 1 if available; otherwise the coordinate with minimal
 `daselt-abv--erg-score'."
-  (let ((per-letter (make-hash-table :test 'equal)))
+      (let ((per-letter (make-hash-table :test 'equal)))
     (dolist (pv placevals)
       (let* ((coord (car pv)) (binding (daselt-abv--down (cdr pv))))
         (when (daselt-abv--letter-p binding)
@@ -465,29 +510,45 @@ Preference is for layer 1 if available; otherwise the coordinate with minimal
     (let ((out (make-hash-table :test 'equal)))
       (maphash
        (lambda (letter coords)
-         (let* ((on-l1 (cl-find-if (lambda (cc) (= (car cc) 1)) coords))
+             (let* ((on-l1 (cl-find-if (lambda (cc) (= (car cc) 1)) coords))
                 (best (or on-l1 (car (cl-sort (copy-sequence coords)
                                               (lambda (a b)
-                                                (< (daselt-abv--erg-score a)
+                                                    (< (daselt-abv--erg-score a)
                                                    (daselt-abv--erg-score b))))))))
            (puthash letter best out)))
        per-letter)
       out)))
 
 (defun daselt-abv--affix-letters (affix)
-  "Return a list of unique lowercase letter strings in AFFIX, in order."
-  (let ((seen (make-hash-table :test 'equal)) (out '()))
-    (dotimes (i (length affix))
-      (let* ((ch (aref affix i)) (s (downcase (string ch))))
-        (when (and (daselt-abv--letter-p s) (not (gethash s seen)))
+  "Return a list of unique lowercase letter strings in AFFIX, in order,
+excluding a letter that is among several within a [] bracket."
+  (let ((seen (make-hash-table :test 'equal))
+        (out '())
+        (inside-brackets nil)
+        (i 0))
+    (while (< i (length affix))
+      (let* ((ch (aref affix i))
+             (s (downcase (string ch))))
+        (cond
+         ;; Check for opening bracket
+         ((= ch ?\[) (setq inside-brackets t))
+         ;; Check for closing bracket
+         ((= ch ?\]) (setq inside-brackets nil))
+         ;; Process letters if not inside brackets
+         ((and (or (not inside-brackets)
+                   (and (ignore-errors (= ?\[ (aref affix (1- i))))
+                        (ignore-errors (= ?\] (aref affix (1+ i))))))
+               (daselt-abv--letter-p s) (not (gethash s seen)))
           (puthash s t seen) (push s out))))
+      (setq i (1+ i)))
     (nreverse out)))
 
+
 (defun daselt-abv--letter-rarity (letter preferred-hash)
-  "Return how many coordinates in PREFERRED-HASH bind to LETTER."
-  (let ((n 0))
+    "Return how many coordinates in PREFERRED-HASH bind to LETTER."
+    (let ((n 0))
     (maphash (lambda (_coord binding)
-               (when (and (stringp binding) (string= (daselt-abv--down binding) letter))
+                 (when (and (stringp binding) (string= (daselt-abv--down binding) letter))
                  (setq n (1+ n))))
              preferred-hash)
     n))
@@ -928,8 +989,8 @@ nil if ERG is nil, meaning the candidate is ergonomically invalid."
                        seq))))
 
 ;;;; Deep generation (updated)
-(defun daselt-abv--assign-one (affix preferred-hash counts-hash letter-base complementp
-                                     &optional separators letter-freq)
+(defun daselt-abv--assign-one (layout affix preferred-hash counts-hash letter-base complementp
+                                      &optional separators letter-freq)
   "Choose a coordinate for AFFIX and update COUNTS-HASH.
 
 Search letters from rarest; prefer neighbors around letter bases across layer
@@ -945,9 +1006,20 @@ order. If none are free, choose by usage then ergonomic. Return coordinate."
          (chosen-coord nil))
     (cl-loop for L in letters-sorted
              for base = (gethash L letter-base)
-             when base do
-             (pcase-let ((`(,_ ,r ,c) base))
-               (let ((cands (daselt-abv--neighbors r c layers)))
+             unless (or (cl-member base separators
+                                   :test (lambda (coords sep)
+                                           (= (string-to-char
+                                               (daselt-coords-binding
+                                                coords))
+                                              sep)))
+                        (not (<= (gethash base counts-hash 0) 0)))
+             do (setq chosen-coord base) (cl-return)
+             when chosen-coord do (cl-return))
+    (unless chosen-coord
+      (cl-loop for L in letters-sorted
+               for base = (gethash L letter-base)
+               when base do
+               (let ((cands (abv-layout-neighbors layout base :layers layers)))
                  (cl-loop for coord in cands
                           for found = (gethash coord preferred-hash)
                           when (and found
@@ -958,8 +1030,8 @@ order. If none are free, choose by usage then ergonomic. Return coordinate."
                                                                  coords))
                                                                sep))))
                                     (<= (gethash coord counts-hash 0) 0))
-                          do (setq chosen-coord coord) (cl-return))))
-             when chosen-coord do (cl-return))
+                          do (setq chosen-coord coord) (cl-return)))
+               when chosen-coord do (cl-return)))
     (unless chosen-coord
       (let ((free (daselt-abv--free-candidates preferred-hash counts-hash)))
         (setq chosen-coord (if free (car (cl-sort free #'< :key #'daselt-abv--erg-score))
@@ -1051,41 +1123,8 @@ It stores and returns the chosen deep structure as a list of coordinate tuples
               (unless cue-table (push root daselt-abv-untyped))
               nil)))))))
 
-;; (cl-defmethod abv-layout-visualize-layer ((layout daselt-abv-layout) table-id laycoord)
-;;   "Visualize layer for Daselt layout by delegating to the base method."
-;;   (cl-call-next-method))
-
-
-;; (cl-defmethod abv-set-typings ((placevals list) (morphs (head morphs)) &key reset separators table)
-;;   ""
-;;   (let* ((affixes (mapcar #'car morphs))
-;;          (used-coords (let ((used (make-hash-table :test 'equal)))
-;;                         (maphash (lambda (_k v) (puthash v t used)) table)
-;;                         table))
-
-;;          ;; Filter out separator characters.
-;;          (placevals-without-separators (daselt-abv--filter-placevals-by-separators placevals separators))
-;;          (univ-h (daselt-abv--placevals->coord-hash placevals-without-separators))
-;;          (lower-paired-without-separators (daselt-abv--filter-to-paired placevals-without-separators))
-;;          (paired-h (daselt-abv--placevals->coord-hash lower-paired-without-separators))
-;;          (compl-h (daselt-abv--complement-hash univ-h paired-h))
-;;          (letter-base (daselt-abv--collect-letter-bases placevals))
-;;          (counts (make-hash-table :test 'equal))
-
-;;          results)
-;;     (dolist (afx affixes)
-;;       (unless (and (not reset) (gethash afx table))
-;;         (let* ((coord (daselt-abv--assign-one afx paired-h counts letter-base nil separators)))
-;;           (when (or (null coord) (gethash coord used-coords))
-;;             (setq coord (daselt-abv--assign-one afx compl-h counts letter-base t separators)))
-;;           (when coord
-;;             (puthash coord t used-coords)
-;;             (puthash afx coord table)
-;;             (push (cons afx coord) results))))
-;;       result)))
-
 (cl-defmethod abv-set-typings ((placevals list) (stats list)
-                               &key separators table reset morphs letter-freq)
+                               &key separators table reset morphs letter-freq layout)
   "MORPHS overrides STATS."
   (let* ((affixes (or morphs (mapcar #'car stats)))
          (used-coords (make-hash-table :test 'equal))
@@ -1105,9 +1144,9 @@ It stores and returns the chosen deep structure as a list of coordinate tuples
 
     (dolist (afx sorted)
       (unless (and (not reset) (gethash afx table))
-        (let* ((coord (daselt-abv--assign-one afx paired-h counts letter-base nil separators letter-freq)))
+        (let* ((coord (daselt-abv--assign-one layout afx paired-h counts letter-base nil separators letter-freq)))
           (when (or (null coord) (gethash coord used-coords))
-            (setq coord (daselt-abv--assign-one afx compl-h counts letter-base t separators letter-freq)))
+            (setq coord (daselt-abv--assign-one layout afx compl-h counts letter-base t separators letter-freq)))
           (when coord
             (puthash coord t used-coords)
             (puthash afx coord table)
@@ -1116,7 +1155,7 @@ It stores and returns the chosen deep structure as a list of coordinate tuples
 
 (cl-defmethod abv-set-typings ((layout daselt-abv-layout)
                                (stats abv-corpus-language-statistics)
-                               (parse-data abv-parse-data) graph &rest args &key (sync t) (reset t))
+                               &key parse-data graph (sync t) (reset t))
   "Build a morph-sign-graph from STATS and add it to LAYOUT.
 
 PARSE-DATA is an optional `abv-parse-data' instance; if provided, separators
@@ -1148,7 +1187,8 @@ language name. Return the graph."
                       (if reset (setf (alist-get lname (oref layout typing-graphs) nil nil #'string=)
                                       new-graph)
                         (oset old-graph statistics-file stats)
-                        old-graph)))))
+                        old-graph))))
+         (parse-data (or parse-data (oref abv-collection-current parse-data))))
     (if sync
         (daselt-abv--set-typings-helper layout stats parse-data graph nil reset)
       (eval `(progn
@@ -1164,7 +1204,7 @@ language name. Return the graph."
 
 (defun daselt-abv--set-typings-helper (layout stats parse-data graph
                                               &optional status-symbol reset)
-        "Helper for `abv-set-typings' to run in a thread.
+  "Helper for `abv-set-typings' to run in a thread.
 
 This function encapsulates the core logic of building a morph-sign-graph from
 STATS for LAYOUT. It promotes frequent three-letter words to cues and generates
@@ -1173,7 +1213,7 @@ deep structures for other roots.
 PARSE-DATA is an optional `abv-parse-data' instance used for separator
 information. If EMPTY-CACHE? is non-nil, relevant caches are cleared.
 STATUS-SYMBOL is an optional progress tracker used by `abv-run-in-background'."
-        (let* ((separators (if parse-data (daselt-abv--parse-data-separators parse-data)))
+  (let* ((separators (if parse-data (daselt-abv--parse-data-separators parse-data)))
          (lang (oref stats language))
          (rf (ignore-errors (oref stats root-frequency)))
          (rwf (ignore-errors (oref stats root-word-frequency)))
@@ -1183,10 +1223,10 @@ STATUS-SYMBOL is an optional progress tracker used by `abv-run-in-background'."
                        (let ((freq (abv-layout-alist->hash rwf)))
                          (cl-sort (cl-remove-if-not
                                    (lambda (r)
-                                           (or (and (= (length r) 3)
+                                     (or (and (= (length r) 3)
                                               (abv-language-word-p lang r))
                                          (save-match-data
-                                                 (string-match (rx string-start
+                                           (string-match (rx string-start
                                                              (group not-newline
                                                                     not-newline
                                                                     not-newline)
@@ -1197,35 +1237,26 @@ STATUS-SYMBOL is an optional progress tracker used by `abv-run-in-background'."
                                                          r))))
                                    (mapcar #'car rwf))
                                   (lambda (a b)
-                                          (let ((fa (gethash a freq 0)) (fb (gethash b freq 0)))
+                                    (let ((fa (gethash a freq 0)) (fb (gethash b freq 0)))
                                       (> fa fb)))))))
          (ordered (when (and (listp rf) (> (length rf) 0))
                     (cl-sort (copy-sequence rf)
                              (lambda (a b)
-                                     (let ((ca (cdr a)) (cb (cdr b))
+                               (let ((ca (cdr a)) (cb (cdr b))
                                      (sa (car a)) (sb (car b)))
                                  (if (/= ca cb) (> ca cb)
                                    (if (/= (length sa) (length sb))
-                                                   (< (length sa) (length sb))
-                                           (> ca cb))))))))
+                                       (< (length sa) (length sb))
+                                     (> ca cb))))))))
          (weights (oref layout weights))
          (letter-freq (oref weights letter-weights)))
 
-    (let ((separators (daselt-abv--parse-data-separators parse-data)))
-      (mapc (lambda (type)
-                    (let* ((affix-frequency (slot-value stats (intern (concat (symbol-name type)
-                                                                        "-frequency"))))
-                     (freqs (daselt-abv--normalize-frequencies affix-frequency))
-                     (affix-placevals (slot-value layout (intern (concat (symbol-name type)
-                                                                         "-placevals"))))
-                     (table-sym (intern (concat (symbol-name type) "-table")))
-                     (affix-table (and (slot-boundp graph table-sym) (slot-value graph table-sym))))
-                (abv-set-typings affix-placevals freqs :separators separators :table affix-table :letter-freq letter-freq :reset reset)))
-            '(prefix suffix infix)))
-
     (abv-refresh lang)
-
     (if reset (setq daselt-abv-untyped nil))
+
+    (mapc (lambda (type)
+            (abv-set-typings type stats :separators separators :graph graph :letter-freq letter-freq :reset reset :layout layout))
+          '(prefix suffix infix))
 
     (when status-symbol
       (setf (slot-value status-symbol 'target-count)
@@ -1258,15 +1289,31 @@ STATUS-SYMBOL is an optional progress tracker used by `abv-run-in-background'."
           (cl-incf (slot-value status-symbol 'current-count)))))
     graph))
 
+(cl-defmethod abv-set-typings ((type symbol) (stats abv-corpus-language-statistics)
+                               &key separators (reset t) graph letter-freq layout)
+  (let* ((separators (or separators (daselt-abv--parse-data-separators (oref abv-collection-current parse-data))))
+         (affix-frequency (slot-value stats (intern (concat (symbol-name type)
+                                                            "-frequency"))))
+         (freqs (daselt-abv--normalize-frequencies affix-frequency))
+         (affix-placevals (slot-value layout (intern (concat (symbol-name type)
+                                                             "-placevals"))))
+         (graph (or graph (abv-typed-layout-language-typing-graph
+                           layout (oref stats language))))
+         (table-sym (intern (concat (symbol-name type) "-table")))
+         (affix-table (and (slot-boundp graph table-sym)
+                           (slot-value graph table-sym)))
+         (letter-freq (or letter-freq (oref (oref layout weights) letter-weights))))
+    (abv-set-typings affix-placevals freqs :separators separators :table affix-table :letter-freq letter-freq :reset reset :layout layout)))
+
 (cl-defmethod abv-set-typings ((layout daselt-abv-layout) (stats list)
                                &key parse-data language morphs reset)
-        (let ((graph (abv-typed-layout-language-typing-graph layout language)))
+                                                (let ((graph (abv-typed-layout-language-typing-graph layout language)))
     (if graph
-                    (let* ((separators (if parse-data (daselt-abv--parse-data-separators parse-data)))
+                                                                                                    (let* ((separators (if parse-data (daselt-abv--parse-data-separators parse-data)))
                (afx-res
                 (mapcar
                  (lambda (type)
-                         (let* ((affix-placevals (slot-value layout (intern (concat (symbol-name type)
+                                                                 (let* ((affix-placevals (slot-value layout (intern (concat (symbol-name type)
                                                                               "-placevals"))))
                           (table-sym (intern (concat (symbol-name type) "-table")))
                           (affix-table (and (slot-boundp graph table-sym)
@@ -1274,7 +1321,7 @@ STATUS-SYMBOL is an optional progress tracker used by `abv-run-in-background'."
                           (morphs-of-type
                            (mapcar #'car
                                    (-filter (lambda (morph)
-                                                    (and (eq type (cdr morph))
+                                                                                            (and (eq type (cdr morph))
                                                    (or reset (not (abv-morph-abstraction morph language)))))
                                             morphs))))
                      (cons type (abv-set-typings affix-placevals stats :separators separators :table affix-table :morphs morphs-of-type))))
@@ -1284,7 +1331,7 @@ STATUS-SYMBOL is an optional progress tracker used by `abv-run-in-background'."
           (setq result
                 (append (cons 'root
                               (mapcar (lambda (cell)
-                                              (let ((root (car cell))
+                                                                                      (let ((root (car cell))
                                               (root-table (oref graph root-table)))
                                           (abv-typed-layout-type-root
                                            layout root root-table separators
