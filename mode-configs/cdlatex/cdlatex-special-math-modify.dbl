@@ -16,11 +16,11 @@
 ;;;;;;;; 1-0
  ((1 0 -4) "\\hat" nil t nil nil)
  ((1 0 -3) "\\mathfrak" nil t nil nil)
- ((1 0 -2) "\\mathbb" nil t nil nil)
+ ((1 0 -2) "\\mathcal" "\\emph" t nil nil)
  ((1 0 -1) "\\mathop" nil t nil nil)
  ((1 0 1) "\\mathrel" nil t nil nil)
- ((1 0 2) "\\mathcal" "\\emph" t nil nil)
- ((1 0 3) "\\mathbf" nil t nil nil)
+ ((1 0 2) "\\mathbf" "\\textbf" t nil nil)
+ ((1 0 3) "\\mathbb" nil t nil nil)
  ((1 0 4) "\\widehat" nil t nil nil)
 
 ;;;;;;;; 1-1
