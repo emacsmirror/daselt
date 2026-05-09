@@ -2098,7 +2098,7 @@ When SYNC is nil, this operation runs in the background."
   "Return a list of length DIM with t at IDX and nil elsewhere."
   (cl-loop for k below dim collect (and (= k idx) t)))
 
-(defun make-search-rings (len &optional dim)
+(defun daselt-abv--make-search-rings (len &optional dim)
   "Return the rings for sequences of length LEN over DIM positions (default 3)."
   (let ((d (or dim 3)))
     (cons nil
@@ -2121,25 +2121,29 @@ This method uses `daselt-abv--embellish' to systematically generate variations
 of the typing string for SEQ until one is found that is not already in the
 table's reverse distillate string cache."
   (let* ((language (oref table language))
-         (base-coords (apply #'append (mapcar (lambda (morph)
-                                                (let ((coords (abv-plain-value (abv-typed-layout-morph-typing morph layout language))))
-                                                  (if (daselt-coords-p coords)
-                                                      (list coords)
-                                                    coords)))
-                                              seq)))
+         (indexed-coords (apply #'append (cl-mapcar (lambda (morph idx)
+                                                      (let ((coords (abv-plain-value (abv-typed-layout-morph-typing morph layout language))))
+                                                        (if (daselt-coords-p coords)
+                                                            (list (cons idx coords))
+                                                          (mapcar (lambda (coord) (cons idx coord))
+                                                                  coords))))
+                                                    seq (daselt-base-cardinal (length seq)))))
+         (base-coords (mapcar #' cdr indexed-coords))
          (base-string (apply #'concat (mapcar (lambda (coords)
                                                 (daselt-coords-binding coords))
                                               base-coords)))
          (base-chars (string-to-list base-string))
-         (base-length (length base-string))
-         (base-data (list (cl-mapcar (lambda (char idx coords)
-                                       (cons (cons char idx)
-                                             (cons coords (char-to-string char))))
-                                     base-chars (daselt-base-cardinal base-length) base-coords)))
-         (onep (and (= 1 (length (car base-data))) ; Both string and morph-sequence have length 1.
-                    (= 1 (length (cddaar base-data)))))
+         (base-data (list (cl-mapcar (lambda (char idx-coords)
+                                       (let ((idx (car idx-coords))
+                                             (coords (cdr idx-coords)))
+                                         (cons (cons char idx)
+                                               (cons coords (char-to-string char)))))
+                                     base-chars indexed-coords)))
+         (base-length (length (car base-data)))
+         (onep (and (= 1 base-length)
+                    (= 1 (length (cddaar base-data))))) ; Both string and morph-sequence have length 1.
          (embellishment-search-rings
-          (make-search-rings (length base-data)))
+          (daselt-abv--make-search-rings base-length))
          ;; (valid-seqs (abv-layout-generate-symbol-sequence-cache
          ;;              layout ))
          final-string)
