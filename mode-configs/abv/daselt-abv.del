@@ -1,7 +1,25 @@
 ;;; daselt-abv.del --- Daselt's abv module  -*- lexical-binding: t; -*-
 
-;; This file defines the default abv-layout instance and Daselt-specific
+;;; Commentary:
+
+;; This file defines the default `abv-layout' instance and Daselt-specific
 ;; assignment, deep generation, and typing measurement utilities.
+;;
+;; Purpose:
+;; Bridges the `abv' typing graph and layout abstractions with the physical
+;; and ergonomic realities of the Daselt keyboard layout coordinates.
+;;
+;; Features:
+;; - Subclasses `abv-typed-layout' as `daselt-abv-layout' with custom
+;;   slots for letter frequencies and assignment preferences.
+;; - Defines physical ergonomic scoring heuristics (`daselt-abv--ergonomic-score',
+;;   `daselt-abv--availability-score', and `daselt-abv--mnemonic-score') that
+;;   penalize hard finger rolls, awkward layer jumps, and off-home usage.
+;; - Provides ring-search algorithms (`daselt-abv--embellish') to dynamically
+;;   generate fallback deep-structures when primary morphological combinations
+;;   collide.
+;; - Fully integrates with the distillation pipeline (multi-word variation
+;;   generation) via `abv-distill' overloads.
 
 ;;; Code:
 (require 'daselt-dirs)
@@ -18,8 +36,10 @@
 (require 'abv-english)
 (require 'abv-corpus-language-statistics)
 
-(defvar daselt-abv-untyped nil)
-(defvar daselt-abv-undistilled nil)
+(defvar daselt-abv-untyped nil
+  "List of root strings that failed to be assigned a typing during generation.")
+(defvar daselt-abv-undistilled nil
+  "List of rich morph sequences that failed to produce a valid distillate.")
 (defclass daselt-abv-layout (abv-typed-layout)
   ((letter-frequency-alist :initarg :letter-frequency-alist :initform nil :type list)
    (prefer-first-up-to :initarg :prefer-first-up-to :type (or boolean number) :initform 100 :documentation "Prefer to use the first letter up to this number of already assigned one-symbol deep-structures.
@@ -32,7 +52,10 @@ specialize methods for Daselt behavior without affecting other layout
 types.")
 
 (defun daselt-abv--placevals-from-classes (classes)
-  ""
+  "Return a list of placevals matching syntactic CLASSES.
+
+Filter the base placevals from `daselt-dfk-layout' to only include those whose
+character belongs to one of the given syntactic CLASSES."
   (let ((print-level nil) (print-length nil))
     (-filter (lambda (cons)
                (and (= 1 (length (cdr cons)))
@@ -44,7 +67,9 @@ types.")
               2))))
 
 (defun daselt-abv--filter-to-paired (placevals)
-  ""
+  "Filter PLACEVALS to only those that form lower-upper layer pairs.
+
+The filtering uses a predefined mapping of paired layers."
   (let* ((pairs '((1 . 2) (4 . 3) (5 . 6) (8 . 7))))
     (cl-remove-if-not (lambda (pv)
                         (pcase-let* ((`(,L ,r ,c) (car pv))
@@ -54,6 +79,11 @@ types.")
                       placevals)))
 
 (defun daselt-abv--generate-default-layout ()
+  "Generate and return the default `daselt-abv-layout' instance.
+
+Computes valid placevals, applies class filters and separator rules, sets up the
+layer pairs, and calculates root, prefix, infix, and suffix placevals for
+Daselt. Also sets the default save file location."
   (let* ((script (abv-script)))
     (cl-flet* ((get-signs (syms)
                  (cl-remove-duplicates
@@ -170,8 +200,8 @@ deep-generation functions.")
 (cl-defmethod abv-layout-string ((_layout daselt-abv-layout) value)
   "Return the string corresponding to VALUE in the layout.
 
-This is so layouts can use representations other than strings for typings.
-VALUE can be anything, like Daselt-coordinates.
+This is so layouts can use representations other than strings for typings. VALUE
+can be anything, like Daselt-coordinates.
 
 By default it is assumed to be a string, which is returned unchanged."
   (if (stringp value)
@@ -244,8 +274,7 @@ If LETTER is not found, return the length of ROOT."
       (length root))))
 
 (defun daselt-abv--index-plain-seq (root plain-seq)
-  "Attach indices to PLAIN-SEQ using ROOT and return
-                              an indexed sequence.
+  "Attach indices to PLAIN-SEQ using ROOT and return an indexed sequence.
 
 Each element in PLAIN-SEQ is a placeval (COORD . BINDING). The result elements
 are ((LETTER . INDEX) . PLACEVAL). LETTER is the lowercase one-character string
@@ -598,7 +627,7 @@ If SYM is unbound, nil or not a hash-table, bind it to a fresh hash-table."
     (symbol-value sym))
 
 (defun daselt-abv--normalize-frequencies (freqs)
-  "Normalize FREQUENCIES to an alist of (STRING .
+  "Normalize FREQS to an alist of (STRING .
 
 COUNT).
 
@@ -631,8 +660,7 @@ Only positive integer counts are kept."
 ;;   (car (daselt-bind--get-unique-layout-match (char-to-string sym))))
 
 (defun daselt-abv-table->bindlist (table-sym)
-  "Convert an affix table variable to a
-                                      bindlist and define a companion var.
+  "Convert an affix table variable to a bindlist and define a companion var.
 
 TABLE-SYM names a variable bound to a hash-table mapping affix string to
 coordinate. Create and set a new variable whose name is TABLE-SYM with the
@@ -708,10 +736,10 @@ in TABLE (which may be lists of coordinates or abv-rich-value objects)."
 (defun daselt-abv--filter-candidates (cands separators table cue-table &optional overcount)
   "Filter CANDS by SEPARATORS and freedom in TABLE and CUE-TABLE.
 
-If OVERCOUNT is nil, return a list of strictly free candidates.
-If OVERCOUNT is t, calculate the minimum number of existing bindings for all
-candidates in TABLE, and return only those candidates that have at most that
-many bindings. CUE-TABLE entries are always checked for strict uniqueness."
+If OVERCOUNT is nil, return a list of strictly free candidates. If OVERCOUNT is
+t, calculate the minimum number of existing bindings for all candidates in
+TABLE, and return only those candidates that have at most that many bindings.
+CUE-TABLE entries are always checked for strict uniqueness."
   (let* ((min-bindings (if (eq overcount t)
                            (apply #'min
                                   (mapcar (lambda (c)
@@ -798,26 +826,32 @@ two placevals. Return nil if ROOT is not present."
 
 
 (defun daselt-abv--hand (coord)
-  (let ((c (nth 2 coord))) (cond ((< c 0) 'left) ((> c 0) 'right) (t nil))))
+  "Return the hand (left or right) used for COORD."
+(let ((c (nth 2 coord))) (cond ((< c 0) 'left) ((> c 0) 'right) (t nil))))
 
 (defun daselt-abv--cross-hand (c1 c2)
+  "Return non-nil if C1 and C2 are typed with different hands."
   (let ((h1 (daselt-abv--hand c1)) (h2 (daselt-abv--hand c2))) (and h1 h2 (not
                                                                            (eq
                                                                             h1
                                                                             h2)))))
 
 (defun daselt-abv--same-finger (c1 c2)
+  "Return non-nil if C1 and C2 use the same finger (same column absolute value)."
   (= (abs (nth 2 c1)) (abs (nth 2 c2))))
 
 (defun daselt-abv--pinky (c)
+  "Return non-nil if coordinate C is typed with the pinky."
   (>= (abs (nth 2 c)) 5))
 
 (defun daselt-abv--roll (c1 c2)
+  "Return non-nil if C1 and C2 form an inward roll on the same hand and row."
   (and (eq (daselt-abv--hand c1) (daselt-abv--hand c2)) (= (nth 1 c1) (nth 1
                                                                            c2))
        (= 1 (abs (- (abs (nth 2 c1)) (abs (nth 2 c2)))))))
 
 (defun daselt-abv--hold-column-for-layer (L)
+  "Return the column index used to hold layer L, or nil if none."
   (pcase L (2 1) (3 6) (7 6) (8 6) (5 4) (6 3) (_ nil)))
 
 (defun daselt-abv--hard-run-p (coords)
@@ -978,6 +1012,10 @@ nil if ERG is nil, meaning the candidate is ergonomically invalid."
       (+ (* wE erg) (* wM mn) (* wA av) (* -1.0 C coll) lS))))
 
 (defun daselt-abv--letter-score (seq wobj)
+  "Calculate the frequency-based letter score for SEQ using WOBJ.
+
+SEQ is a list of placevals. The score reflects the sum of inverse frequencies of
+the base letters of the coordinates, normalized by 100."
   (let ((lW (oref wobj letter-weights)))
     (apply #'+ (mapcar (lambda (pv)
                          (let* ((place (car pv))
@@ -1125,8 +1163,12 @@ It stores and returns the chosen deep structure as a list of coordinate tuples
 
 (cl-defmethod abv-set-typings ((placevals list) (stats list)
                                &key separators table reset morphs letter-freq layout)
-  "MORPHS overrides STATS."
-  (let* ((affixes (or morphs (mapcar #'car stats)))
+                        "Set typings using PLACEVALS and STATS lists.
+
+Assign affixes to the given placevals according to the sorted frequencies in
+STATS. MORPHS overrides STATS if provided. If RESET is nil, skip affixes that
+are already present in TABLE."
+                        (let* ((affixes (or morphs (mapcar #'car stats)))
          (used-coords (make-hash-table :test 'equal))
          (counts (make-hash-table :test 'equal))
 
@@ -1137,8 +1179,8 @@ It stores and returns the chosen deep structure as a list of coordinate tuples
          (paired-h (daselt-abv--placevals->coord-hash lower-paired-without-separators))
          (compl-h (daselt-abv--complement-hash univ-h paired-h))
          (sorted (if stats
-                     (daselt-abv--sorted-affixes-by-frequency affixes stats)
-                   affixes))
+                                                                 (daselt-abv--sorted-affixes-by-frequency affixes stats)
+                                         affixes))
          (letter-base (daselt-abv--collect-letter-bases placevals))
          results)
 
@@ -1153,55 +1195,141 @@ It stores and returns the chosen deep structure as a list of coordinate tuples
             (push (cons afx coord) results)))))
     results))
 
+
+(cl-defmethod abv-set-typings ((layout daselt-abv-layout) (stats list)
+                               &key parse-data language morphs reset
+                               &allow-other-keys)
+  "Set incremental typings for LAYOUT using frequency STATS.
+
+LANGUAGE selects the graph. MORPHS is a list of morph conses to type. This
+method delegates to `daselt-abv-set-morph-typings' so roots and affixes use the
+same audited argument order."
+  (unless language
+    (user-error "LANGUAGE is required for incremental Daselt typings"))
+  (daselt-abv-set-morph-typings
+   layout stats language morphs parse-data reset))
+
+(defun daselt-abv-set-morph-typings (layout stats language morphs
+                                            &optional parse-data reset)
+    "Set Daselt typings for MORPHS using STATS and LANGUAGE.
+
+This helper is the audited incremental interface for callers that want to avoid
+rebuilding the complete typing graph. It updates affix tables with type-specific
+frequency lists and types roots with `abv-typed-layout-type-root' using the
+graph root table, the statistics shared-affix matrix and LANGUAGE. RESET
+controls whether existing entries may be replaced."
+    (let* ((graph (abv-typed-layout-language-typing-graph layout language))
+         (separators (and parse-data
+                          (daselt-abv--parse-data-separators parse-data))))
+    (unless graph
+      (user-error "No graph found for %s in %s"
+                  (oref language name) (oref layout name)))
+    (let ((affix-result nil)
+          (root-result nil))
+      (dolist (type '(prefix suffix infix))
+        (let* ((placevals (slot-value
+                           layout
+                           (intern (concat (symbol-name type)
+                                           "-placevals"))))
+               (table-symbol (intern (concat (symbol-name type)
+                                             "-table")))
+               (typing-table (and (slot-boundp graph table-symbol)
+                                  (slot-value graph table-symbol)))
+               (frequency (cond
+                           ((object-of-class-p
+                             stats 'abv-corpus-language-statistics)
+                            (slot-value
+                             stats
+                             (intern (concat (symbol-name type)
+                                             "-frequency"))))
+                           ((listp stats) stats)
+                           (t nil)))
+               (typed-morphs
+                (mapcar #'car
+                        (cl-remove-if-not
+                         (lambda (morph)
+                                                   (and (eq (cdr morph) type)
+                                (or reset
+                                    (not (abv-morph-abstraction
+                                          morph language)))))
+                         morphs))))
+          (push (cons type
+                      (abv-set-typings
+                       placevals
+                       (daselt-abv--normalize-frequencies frequency)
+                       :separators separators
+                       :table typing-table
+                       :morphs typed-morphs
+                       :reset reset
+                       :layout layout))
+                affix-result)))
+      (dolist (morph (cl-remove-if-not
+                      (lambda (cell) (eq (cdr cell) 'root))
+                      morphs))
+        (push (cons (car morph)
+                    (abv-typed-layout-type-root
+                     layout (car morph) (oref graph root-table)
+                     separators
+                     (ignore-errors
+                                               (oref stats shared-affix-frequencies))
+                     language nil
+                     :reset reset))
+              root-result))
+      (cons (cons 'root (nreverse root-result))
+            (nreverse affix-result)))))
+
 (cl-defmethod abv-set-typings ((layout daselt-abv-layout)
                                (stats abv-corpus-language-statistics)
-                               &key parse-data graph (sync t) (reset t))
-  "Build a morph-sign-graph from STATS and add it to LAYOUT.
+                               &key parse-data graph (sync t) (reset t)
+                               language morphs &allow-other-keys)
+    "Build a morph-sign-graph from STATS and add it to LAYOUT.
 
 PARSE-DATA is an optional `abv-parse-data' instance; if provided, separators
 listed in it are excluded from the placevals used for affix assignment.
 
-This method performs these steps: 1. Assigns affixes based on frequency. 2.
-Promotes frequent three-letter words to unique one-symbol cues. This reserves
-the best single-symbol abbrevs for common short words. 3. Generates deep
-structures for all other roots.
-
-If EMPTY-CACHE? is non-nil, the cache is cleared first. The method uses a cache
-to make the process resumable.
-
-When SYNC is nil, this operation runs in the background.
-
-The resulting graph is stored in the layout's `:typing-graphs' slot keyed by the
-language name. Return the graph."
-  (let* ((lang (oref stats language))
-         (lname (and lang (oref lang name)))
-         (status-symbol (intern (format "abv-progress-set-graph-%s-%s"
-                                        (oref layout name)
-                                        lname)))
-         (new-graph (abv-typing-graph :statistics-file (oref stats file)))
-         (old-graph (alist-get (oref (oref stats language) name) (oref layout typing-graphs) nil nil #'string=))
-         (graph (or graph
-                    (if (not old-graph)
-                        (progn (object-add-to-list layout 'typing-graphs (cons lname new-graph))
-                               new-graph)
-                      (if reset (setf (alist-get lname (oref layout typing-graphs) nil nil #'string=)
-                                      new-graph)
-                        (oset old-graph statistics-file stats)
-                        old-graph))))
-         (parse-data (or parse-data (oref abv-collection-current parse-data))))
-    (if sync
-        (daselt-abv--set-typings-helper layout stats parse-data graph nil reset)
-      (eval `(progn
-               (defvar ,status-symbol nil
-                 ,(format "Progress status for setting graph for layout %s and language %s."
-                          (oref layout name)
-                          lname))
-               (abv-run-in-background
-                   ,status-symbol
-                 (daselt-abv--set-typings-helper
-                  ,layout ,stats ,parse-data ,status-symbol ,graph ,reset)))))))
-
-
+When MORPHS is non-nil, update only those morphs in the existing graph.
+Otherwise perform the full Daselt graph build."
+    (if morphs
+          (daselt-abv-set-morph-typings
+       layout stats (or language (oref stats language))
+       morphs parse-data reset)
+    (let* ((lang (oref stats language))
+           (lname (and lang (oref lang name)))
+           (status-symbol (intern (format "abv-progress-set-graph-%s-%s"
+                                          (oref layout name)
+                                          lname)))
+           (new-graph (abv-typing-graph :statistics-file (oref stats file)))
+           (old-graph (alist-get (oref (oref stats language) name)
+                                 (oref layout typing-graphs)
+                                 nil nil #'string=))
+           (graph (or graph
+                      (if (not old-graph)
+                              (progn
+                              (object-add-to-list
+                             layout 'typing-graphs
+                             (cons lname new-graph))
+                              new-graph)
+                        (if reset
+                                (setf (alist-get
+                                   lname (oref layout typing-graphs)
+                                   nil nil #'string=)
+                                  new-graph)
+                          (oset old-graph statistics-file stats)
+                          old-graph))))
+           (parse-data (or parse-data
+                           (oref abv-collection-current parse-data))))
+      (if sync
+              (daselt-abv--set-typings-helper
+           layout stats parse-data graph nil reset)
+        (eval `(progn
+                   (defvar ,status-symbol nil
+                     ,(format "Progress for graph %s and language %s."
+                            (oref layout name) lname))
+                   (abv-run-in-background
+                         ,status-symbol
+                     (daselt-abv--set-typings-helper
+                    ,layout ,stats ,parse-data
+                    ,status-symbol ,graph ,reset))))))))
 (defun daselt-abv--set-typings-helper (layout stats parse-data graph
                                               &optional status-symbol reset)
   "Helper for `abv-set-typings' to run in a thread.
@@ -1223,10 +1351,10 @@ STATUS-SYMBOL is an optional progress tracker used by `abv-run-in-background'."
                        (let ((freq (abv-layout-alist->hash rwf)))
                          (cl-sort (cl-remove-if-not
                                    (lambda (r)
-                                     (or (and (= (length r) 3)
+                                                 (or (and (= (length r) 3)
                                               (abv-language-word-p lang r))
                                          (save-match-data
-                                           (string-match (rx string-start
+                                                       (string-match (rx string-start
                                                              (group not-newline
                                                                     not-newline
                                                                     not-newline)
@@ -1237,17 +1365,17 @@ STATUS-SYMBOL is an optional progress tracker used by `abv-run-in-background'."
                                                          r))))
                                    (mapcar #'car rwf))
                                   (lambda (a b)
-                                    (let ((fa (gethash a freq 0)) (fb (gethash b freq 0)))
+                                                (let ((fa (gethash a freq 0)) (fb (gethash b freq 0)))
                                       (> fa fb)))))))
          (ordered (when (and (listp rf) (> (length rf) 0))
                     (cl-sort (copy-sequence rf)
                              (lambda (a b)
-                               (let ((ca (cdr a)) (cb (cdr b))
+                                           (let ((ca (cdr a)) (cb (cdr b))
                                      (sa (car a)) (sb (car b)))
                                  (if (/= ca cb) (> ca cb)
                                    (if (/= (length sa) (length sb))
-                                       (< (length sa) (length sb))
-                                     (> ca cb))))))))
+                                                               (< (length sa) (length sb))
+                                                 (> ca cb))))))))
          (weights (oref layout weights))
          (letter-freq (oref weights letter-weights)))
 
@@ -1255,7 +1383,7 @@ STATUS-SYMBOL is an optional progress tracker used by `abv-run-in-background'."
     (if reset (setq daselt-abv-untyped nil))
 
     (mapc (lambda (type)
-            (abv-set-typings type stats :separators separators :graph graph :letter-freq letter-freq :reset reset :layout layout))
+                        (abv-set-typings type stats :separators separators :graph graph :letter-freq letter-freq :reset reset :layout layout))
           '(prefix suffix infix))
 
     (when status-symbol
@@ -1289,57 +1417,6 @@ STATUS-SYMBOL is an optional progress tracker used by `abv-run-in-background'."
           (cl-incf (slot-value status-symbol 'current-count)))))
     graph))
 
-(cl-defmethod abv-set-typings ((type symbol) (stats abv-corpus-language-statistics)
-                               &key separators (reset t) graph letter-freq layout)
-  (let* ((separators (or separators (daselt-abv--parse-data-separators (oref abv-collection-current parse-data))))
-         (affix-frequency (slot-value stats (intern (concat (symbol-name type)
-                                                            "-frequency"))))
-         (freqs (daselt-abv--normalize-frequencies affix-frequency))
-         (affix-placevals (slot-value layout (intern (concat (symbol-name type)
-                                                             "-placevals"))))
-         (graph (or graph (abv-typed-layout-language-typing-graph
-                           layout (oref stats language))))
-         (table-sym (intern (concat (symbol-name type) "-table")))
-         (affix-table (and (slot-boundp graph table-sym)
-                           (slot-value graph table-sym)))
-         (letter-freq (or letter-freq (oref (oref layout weights) letter-weights))))
-    (abv-set-typings affix-placevals freqs :separators separators :table affix-table :letter-freq letter-freq :reset reset :layout layout)))
-
-(cl-defmethod abv-set-typings ((layout daselt-abv-layout) (stats list)
-                               &key parse-data language morphs reset)
-                                                (let ((graph (abv-typed-layout-language-typing-graph layout language)))
-    (if graph
-                                                                                                    (let* ((separators (if parse-data (daselt-abv--parse-data-separators parse-data)))
-               (afx-res
-                (mapcar
-                 (lambda (type)
-                                                                 (let* ((affix-placevals (slot-value layout (intern (concat (symbol-name type)
-                                                                              "-placevals"))))
-                          (table-sym (intern (concat (symbol-name type) "-table")))
-                          (affix-table (and (slot-boundp graph table-sym)
-                                            (slot-value graph table-sym)))
-                          (morphs-of-type
-                           (mapcar #'car
-                                   (-filter (lambda (morph)
-                                                                                            (and (eq type (cdr morph))
-                                                   (or reset (not (abv-morph-abstraction morph language)))))
-                                            morphs))))
-                     (cons type (abv-set-typings affix-placevals stats :separators separators :table affix-table :morphs morphs-of-type))))
-                 '(prefix suffix infix)))
-               result)
-
-          (setq result
-                (append (cons 'root
-                              (mapcar (lambda (cell)
-                                                                                      (let ((root (car cell))
-                                              (root-table (oref graph root-table)))
-                                          (abv-typed-layout-type-root
-                                           layout root root-table separators
-                                           language)))
-                                      (-filter (lambda (morph) (eq 'root (cdr morph))) morphs)))
-                        afx-res))
-          result)
-      (error "No graph found for %s in %s" (oref language name) (oref layout name)))))
 
 ;; (defgroup daselt-abv-root nil
 ;;   "Root deep generation and measurement."
@@ -1450,33 +1527,34 @@ STATUS-SYMBOL is an optional progress tracker used by `abv-run-in-background'."
 ;;;; Distillation
 (cl-defmethod abv-typed-layout-morph-sequence-string ((seq list) (layout daselt-abv-layout)
                                                       (language abv-language) &key not-cued)
-                    "Daselt method for `abv-typed-layout-morph-sequence-string'.
+                      "Daselt method for
+                      `abv-typed-layout-morph-sequence-string'.
 
 Can also handle coords and coord- and placeval-sequences in the LAYOUT's graph
 for LANGUAGE.
 
 If no typing can be found for a morph, uses the empty string."
-                    (let* ((graph (abv-typed-layout-language-typing-graph layout language))
+                      (let* ((graph (abv-typed-layout-language-typing-graph layout language))
          (in-cue (and (not not-cued)
                       (= 1 (length seq)) ; Assume it's in the cue if it's a three-letter word sequence.
                       (= 3 (length (caar seq)))))
          (result (mapconcat (lambda (morph)
-                                                (let* ((type (cdr morph))
+                                                  (let* ((type (cdr morph))
                                      (abs (if (or in-cue (cl-member type '(morph-separator formal))) ; There should be no abstractions for separators, we'll just use them as-is. Also none for cued sequences.
 
-                                                                                  (car morph)
-                                                              (abv-morph-abstraction morph language)))
+                                                                                      (car morph)
+                                                                (abv-morph-abstraction morph language)))
                                      (typing (abv-typed-layout-morph-typing abs type graph))
                                      (plain-typing (abv-plain-value typing)))
                                 (if typing
-                                                                        (cond ((stringp plain-typing)
+                                                                            (cond ((stringp plain-typing)
                                            plain-typing)
                                           ((daselt-coords-p plain-typing)
                                            (daselt-coords-binding plain-typing))
                                           ((cl-every #'daselt-coords-p plain-typing)
                                            (mapconcat #'daselt-coords-binding plain-typing))
                                           ((cl-every (lambda (plv)
-                                                                         (and (consp plv)
+                                                                           (and (consp plv)
                                                             (daselt-coords-p (car plv))))
                                                      plain-typing)
                                            (mapconcat (lambda (plv) (daselt-coords-binding (car plv)))
@@ -1485,9 +1563,9 @@ If no typing can be found for a morph, uses the empty string."
                             seq)))
     ;; If no cued symbol has been found, try un-cued ones.
     (if (daselt-base-string-exists-and-nonempty result)
-                                            result
-                        (if in-cue
-                                              (abv-typed-layout-morph-sequence-string seq layout language :not-cued t)))))
+                                                result
+                          (if in-cue
+                                                  (abv-typed-layout-morph-sequence-string seq layout language :not-cued t)))))
 
 
 ;;;; Distillation helpers
@@ -1506,7 +1584,8 @@ If no typing can be found for a morph, uses the empty string."
 
 
 (defun daselt-abv--word-choice-first (word-desc choice-positions)
-                    "Return the first-choice morph and its global position for WORD-DESC.
+                    "Return the first-choice morph and its global position for
+                    WORD-DESC.
 
 If no choice position falls within the word's morph span, this falls back to the
 very first morph of the word. The return value is a cons `(GLOBAL-POSITION .
@@ -1571,8 +1650,8 @@ heuristics (extremal forms, outward-to-inward affix combinations). Uses
       (remq nil (abv-morph-powerlist word-morphs)))))
 
 (defun daselt-abv--apply-word-variant (base-seq word-desc word-variant)
-        "Return a new sequence by substituting
-      WORD-VARIANT for a word in BASE-SEQ.
+        "Return a new sequence by substituting WORD-VARIANT for a word in
+      BASE-SEQ.
 
 WORD-DESC describes the target word's position in BASE-SEQ."
         (let* ((positions (plist-get word-desc :morph-positions))
@@ -1701,7 +1780,10 @@ WORD-DESC describes the target word's position in BASE-SEQ."
 
 (cl-defun daselt-abv--exit-if-suitable (full-cand+pos table layout &key rep? max?
                                                       )
-  ""
+  "Throw found-distillate if FULL-CAND+POS is unique and suitable.
+
+Evaluates against TABLE and LAYOUT. REP? indicates if the sequence is
+representable, and MAX? indicates if a maximal check is required."
   (and-let* ((lang (oref table language))
              (full-cand (mapcar #'car (sort full-cand+pos :key #'cdr)))
              (cand-str (abv-typed-layout-morph-sequence-string full-cand layout lang))
@@ -1720,6 +1802,12 @@ WORD-DESC describes the target word's position in BASE-SEQ."
 
 (cl-defun daselt-abv--try-cands
     (rseq choice table layout &key context variants continue rep?)
+  "Recursively try candidate variations for RSEQ using CHOICE on LAYOUT.
+
+TABLE is the `abv-language-table'. CONTEXT and VARIANTS track the ongoing
+combination state. CONTINUE and REP? govern whether the algorithm should stop
+after the first unique candidate or exhaust variations. Return a list of valid
+morph sequence candidate variants."
   (let* ((binding-specs
           (mapcar
            (lambda (type)
@@ -2062,7 +2150,8 @@ If RESET, reset the given RSEQS but don't clear out the previous distillate."
 
 (cl-defmethod abv-distill ((table abv-language-table) (layout daselt-abv-layout)
                            &key (sync t) re-distill (beginning-only t) (directed-only t) rseqs (initial-level t) no-cache-refresh reset)
-                  "Daselt-specific distillation algorithm using multi-word variation.
+                  "Daselt-specific distillation algorithm using multi-word
+                  variation.
 
 This method implements the oplax distillation strategy. It processes all
 sequences in a stable, length-sorted order.
@@ -2114,8 +2203,7 @@ When SYNC is nil, this operation runs in the background."
                                                             (layout daselt-abv-layout)
                                                             (table abv-language-table)
                                                             &key taken-strings)
-  "Daselt method for
-                `abv-typed-layout-embellished-sequence-string'.
+  "Daselt method for `abv-typed-layout-embellished-sequence-string'.
 
 This method uses `daselt-abv--embellish' to systematically generate variations
 of the typing string for SEQ until one is found that is not already in the
@@ -2217,7 +2305,12 @@ table's reverse distillate string cache."
                                                     (layout abv-typed-layout)
                                                     (language abv-language)
                                                     &key in-cue)
-                                        (let ((typing (abv-plain-value
+  "Return a string representation of the typing for MORPH.
+
+Queries LAYOUT for the typing assigned to MORPH within LANGUAGE. If IN-CUE is
+non-nil, assume it is inside a cue sequence. Special coordinates like (4 2 0)
+and (6 2 0) are translated into printable Unicode separators."
+  (let ((typing (abv-plain-value
                  (abv-typed-layout-morph-typing morph layout
                                                 language :in-cue
                                                 in-cue))))
@@ -2231,9 +2324,9 @@ table's reverse distillate string cache."
                            (stringp (cdr typing)))
                       (daselt-coords-binding (car typing)))
                      (t (mapconcat (lambda (coords)
-                                                                           (if (and (daselt-coords-p (car coords))
+                                     (if (and (daselt-coords-p (car coords))
                                               (stringp (cdr coords)))
-                                                                                                                     (daselt-coords-binding
+                                         (daselt-coords-binding
                                           (car coords))
                                        (daselt-coords-binding
                                         coords)))
