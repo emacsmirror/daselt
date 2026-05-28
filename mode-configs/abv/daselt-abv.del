@@ -307,7 +307,7 @@ other three-letter words are considered for this check."
                          (or (not wordp) (/= len 3)
                              (let ((plain-k (abv-plain-value k)))
                                (and (= 3 (length plain-k))
-                                    (typep k 'abv-rich-value)))))
+                                    (cl-typep k 'abv-rich-value)))))
                 (throw 'found t)))
             table)))))
 (defun daselt-abv--string-combinations (string &optional min max)
@@ -709,7 +709,7 @@ Interactively, prompt for a variable named like \"daselt-abv-*-table\"."
 
 (defun daselt-abv--value-coords (val)
   "Return plain coordinates from VAL (which may be an abv-rich-value)."
-  (if (typep val 'abv-rich-value)
+  (if (cl-typep val 'abv-rich-value)
       (if (slot-boundp val 'plain-value)
           (slot-value val 'plain-value)
         nil)
@@ -1199,26 +1199,26 @@ are already present in TABLE."
 (cl-defmethod abv-set-typings ((layout daselt-abv-layout) (stats list)
                                &key parse-data language morphs reset
                                &allow-other-keys)
-  "Set incremental typings for LAYOUT using frequency STATS.
+    "Set incremental typings for LAYOUT using frequency STATS.
 
 LANGUAGE selects the graph. MORPHS is a list of morph conses to type. This
 method delegates to `daselt-abv-set-morph-typings' so roots and affixes use the
 same audited argument order."
-  (unless language
+    (unless language
     (user-error "LANGUAGE is required for incremental Daselt typings"))
-  (daselt-abv-set-morph-typings
+    (daselt-abv-set-morph-typings
    layout stats language morphs parse-data reset))
 
 (defun daselt-abv-set-morph-typings (layout stats language morphs
                                             &optional parse-data reset)
-    "Set Daselt typings for MORPHS using STATS and LANGUAGE.
+  "Set Daselt typings for MORPHS using STATS and LANGUAGE.
 
 This helper is the audited incremental interface for callers that want to avoid
 rebuilding the complete typing graph. It updates affix tables with type-specific
 frequency lists and types roots with `abv-typed-layout-type-root' using the
 graph root table, the statistics shared-affix matrix and LANGUAGE. RESET
 controls whether existing entries may be replaced."
-    (let* ((graph (abv-typed-layout-language-typing-graph layout language))
+  (let* ((graph (abv-typed-layout-language-typing-graph layout language))
          (separators (and parse-data
                           (daselt-abv--parse-data-separators parse-data))))
     (unless graph
@@ -1227,32 +1227,32 @@ controls whether existing entries may be replaced."
     (let ((affix-result nil)
           (root-result nil))
       (dolist (type '(prefix suffix infix))
-        (let* ((placevals (slot-value
-                           layout
-                           (intern (concat (symbol-name type)
-                                           "-placevals"))))
-               (table-symbol (intern (concat (symbol-name type)
-                                             "-table")))
-               (typing-table (and (slot-boundp graph table-symbol)
-                                  (slot-value graph table-symbol)))
-               (frequency (cond
-                           ((object-of-class-p
-                             stats 'abv-corpus-language-statistics)
-                            (slot-value
-                             stats
-                             (intern (concat (symbol-name type)
-                                             "-frequency"))))
-                           ((listp stats) stats)
-                           (t nil)))
-               (typed-morphs
-                (mapcar #'car
-                        (cl-remove-if-not
-                         (lambda (morph)
-                                                   (and (eq (cdr morph) type)
-                                (or reset
-                                    (not (abv-morph-abstraction
-                                          morph language)))))
-                         morphs))))
+        (and-let* ((placevals (slot-value
+                               layout
+                               (intern (concat (symbol-name type)
+                                               "-placevals"))))
+                   (table-symbol (intern (concat (symbol-name type)
+                                                 "-table")))
+                   (typing-table (and (slot-boundp graph table-symbol)
+                                      (slot-value graph table-symbol)))
+                   (frequency (cond
+                               ((object-of-class-p
+                                 stats 'abv-corpus-language-statistics)
+                                (slot-value
+                                 stats
+                                 (intern (concat (symbol-name type)
+                                                 "-frequency"))))
+                               ((listp stats) stats)
+                               (t nil)))
+                   (typed-morphs
+                    (mapcar #'car
+                            (cl-remove-if-not
+                             (lambda (morph)
+                               (and (eq (cdr morph) type)
+                                    (or reset
+                                        (not (abv-morph-abstraction
+                                              morph language)))))
+                             morphs))))
           (push (cons type
                       (abv-set-typings
                        placevals
@@ -1271,7 +1271,7 @@ controls whether existing entries may be replaced."
                      layout (car morph) (oref graph root-table)
                      separators
                      (ignore-errors
-                                               (oref stats shared-affix-frequencies))
+                       (oref stats shared-affix-frequencies))
                      language nil
                      :reset reset))
               root-result))
@@ -1282,15 +1282,15 @@ controls whether existing entries may be replaced."
                                (stats abv-corpus-language-statistics)
                                &key parse-data graph (sync t) (reset t)
                                language morphs &allow-other-keys)
-    "Build a morph-sign-graph from STATS and add it to LAYOUT.
+  "Build a morph-sign-graph from STATS and add it to LAYOUT.
 
 PARSE-DATA is an optional `abv-parse-data' instance; if provided, separators
 listed in it are excluded from the placevals used for affix assignment.
 
 When MORPHS is non-nil, update only those morphs in the existing graph.
 Otherwise perform the full Daselt graph build."
-    (if morphs
-          (daselt-abv-set-morph-typings
+  (if morphs
+      (daselt-abv-set-morph-typings
        layout stats (or language (oref stats language))
        morphs parse-data reset)
     (let* ((lang (oref stats language))
@@ -1304,13 +1304,13 @@ Otherwise perform the full Daselt graph build."
                                  nil nil #'string=))
            (graph (or graph
                       (if (not old-graph)
-                              (progn
-                              (object-add-to-list
+                          (progn
+                            (object-add-to-list
                              layout 'typing-graphs
                              (cons lname new-graph))
-                              new-graph)
+                            new-graph)
                         (if reset
-                                (setf (alist-get
+                            (setf (alist-get
                                    lname (oref layout typing-graphs)
                                    nil nil #'string=)
                                   new-graph)
@@ -1319,20 +1319,21 @@ Otherwise perform the full Daselt graph build."
            (parse-data (or parse-data
                            (oref abv-collection-current parse-data))))
       (if sync
-              (daselt-abv--set-typings-helper
+          (daselt-abv--set-typings-helper
            layout stats parse-data graph nil reset)
         (eval `(progn
-                   (defvar ,status-symbol nil
-                     ,(format "Progress for graph %s and language %s."
+                 (defvar ,status-symbol nil
+                   ,(format "Progress for graph %s and language %s."
                             (oref layout name) lname))
-                   (abv-run-in-background
-                         ,status-symbol
-                     (daselt-abv--set-typings-helper
+                 (abv-run-in-background
+                     ,status-symbol
+                   (daselt-abv--set-typings-helper
                     ,layout ,stats ,parse-data
                     ,status-symbol ,graph ,reset))))))))
+
 (defun daselt-abv--set-typings-helper (layout stats parse-data graph
                                               &optional status-symbol reset)
-  "Helper for `abv-set-typings' to run in a thread.
+    "Helper for `abv-set-typings' to run in a thread.
 
 This function encapsulates the core logic of building a morph-sign-graph from
 STATS for LAYOUT. It promotes frequent three-letter words to cues and generates
@@ -1341,7 +1342,7 @@ deep structures for other roots.
 PARSE-DATA is an optional `abv-parse-data' instance used for separator
 information. If EMPTY-CACHE? is non-nil, relevant caches are cleared.
 STATUS-SYMBOL is an optional progress tracker used by `abv-run-in-background'."
-  (let* ((separators (if parse-data (daselt-abv--parse-data-separators parse-data)))
+    (let* ((separators (if parse-data (daselt-abv--parse-data-separators parse-data)))
          (lang (oref stats language))
          (rf (ignore-errors (oref stats root-frequency)))
          (rwf (ignore-errors (oref stats root-word-frequency)))
@@ -1351,10 +1352,10 @@ STATUS-SYMBOL is an optional progress tracker used by `abv-run-in-background'."
                        (let ((freq (abv-layout-alist->hash rwf)))
                          (cl-sort (cl-remove-if-not
                                    (lambda (r)
-                                                 (or (and (= (length r) 3)
+                                                   (or (and (= (length r) 3)
                                               (abv-language-word-p lang r))
                                          (save-match-data
-                                                       (string-match (rx string-start
+                                                         (string-match (rx string-start
                                                              (group not-newline
                                                                     not-newline
                                                                     not-newline)
@@ -1365,17 +1366,17 @@ STATUS-SYMBOL is an optional progress tracker used by `abv-run-in-background'."
                                                          r))))
                                    (mapcar #'car rwf))
                                   (lambda (a b)
-                                                (let ((fa (gethash a freq 0)) (fb (gethash b freq 0)))
+                                                  (let ((fa (gethash a freq 0)) (fb (gethash b freq 0)))
                                       (> fa fb)))))))
          (ordered (when (and (listp rf) (> (length rf) 0))
                     (cl-sort (copy-sequence rf)
                              (lambda (a b)
-                                           (let ((ca (cdr a)) (cb (cdr b))
+                                             (let ((ca (cdr a)) (cb (cdr b))
                                      (sa (car a)) (sb (car b)))
                                  (if (/= ca cb) (> ca cb)
                                    (if (/= (length sa) (length sb))
-                                                               (< (length sa) (length sb))
-                                                 (> ca cb))))))))
+                                                                   (< (length sa) (length sb))
+                                                   (> ca cb))))))))
          (weights (oref layout weights))
          (letter-freq (oref weights letter-weights)))
 
@@ -1383,7 +1384,7 @@ STATUS-SYMBOL is an optional progress tracker used by `abv-run-in-background'."
     (if reset (setq daselt-abv-untyped nil))
 
     (mapc (lambda (type)
-                        (abv-set-typings type stats :separators separators :graph graph :letter-freq letter-freq :reset reset :layout layout))
+                          (abv-set-typings type stats :separators separators :graph graph :letter-freq letter-freq :reset reset :layout layout))
           '(prefix suffix infix))
 
     (when status-symbol
@@ -1904,6 +1905,126 @@ morph sequence candidate variants."
          (or (ignore-errors (oref table name)) table)))))
   )
 
+
+(defun daselt-abv--handle-distillate-collision (table layout caches seq already-distillate lang)
+  "Handle a collision where SEQ is already the distillate of ALREADY-DISTILLATE.
+
+Prompt the user for action. Return non-nil if distillation for SEQ should be
+skipped."
+  (let ((choice (read-char-choice
+                 (format "Sequence %s is already the distillate of %s. [q]uit, [a]nyway, [r]e-distill other? "
+                         seq already-distillate)
+                 '(?q ?a ?r)))
+        (skip-distillation nil))
+    (pcase choice
+      (?q (setq skip-distillation t)
+          (user-error "Distillation aborted"))
+      (?a nil)
+      (?r
+       (setq skip-distillation nil)
+       (let* ((oa (oref table obarray))
+              (hoa (and (slot-boundp table 'hidden-obarray) (oref table hidden-obarray)))
+              (seq2-sym (cl-some (lambda (oar)
+                                   (and (obarrayp oar)
+                                        (catch 'found
+                                          (mapatoms (lambda (s)
+                                                      (when (equal (get s :morph-sequence) already-distillate)
+                                                        (throw 'found s)))
+                                                    oar))))
+                                 (list oa hoa)))
+              (word-seq (and seq2-sym (get seq2-sym :word-sequence)))
+              (comp-str (and seq2-sym (symbol-value seq2-sym)))
+              (key-str (and seq2-sym (symbol-name seq2-sym)))
+              (rseq2
+               ;; (abv-language-table--find-rich-sequence
+               ;;  already-distillate
+               ;;  (oref caches table-rich-morph-sequence-cache))
+               (make-abv-rich-morph-sequence
+                :morph-sequence already-distillate
+                :abstraction (abv-morph-sequence-abstraction already-distillate lang :refresh t)
+                :representable? t
+                :word-sequence word-seq
+                :composite-string comp-str
+                :key-string key-str)))
+         (if rseq2
+             (if (y-or-n-p "Reset typings and rebind symbols for the other sequence? ")
+                 (abv-language-table-rebind-sequences table layout (list rseq2))
+               (abv-distill table layout :rseqs (list rseq2) :sync t :reset t))
+           (message "Could not find rich sequence for %s" already-distillate))
+
+         (remhash already-distillate (oref table distillate))
+         (remhash seq (oref caches reverse-distillate-cache)))))
+    skip-distillation))
+
+
+(defun daselt-abv--find-distillate-candidate (rseq table layout lang word-separator-regexp sym seq rep? beginning-only directed-only)
+  "Find and return the final distillation candidate for RSEQ.
+
+This function handles both single-word and multi-word morph sequences."
+  (if (= 1 (length seq))
+      (mapcar (lambda (morph) (cons morph 0)) seq)
+    (let* ((words (abv-language-table-sequence-words-layout rseq table word-separator-regexp))
+           (single-word? (or (not words) (= (length words) 1)))
+           (choice (if single-word?
+                       (abv-language-table-distillation-choice-sequence rseq table (unless single-word? words))))
+           (sorted-words (and words (abv-language-table-sort-words words table)))
+           (caches (oref table caches))
+           (already-distillate (or (gethash (mapcar #'car choice) (oref caches reverse-distillate-cache))))
+           skip-distillation)
+
+      (when already-distillate
+        (setq skip-distillation
+              (daselt-abv--handle-distillate-collision
+               table layout caches (mapcar #'car choice) already-distillate lang)))
+
+      (unless skip-distillation
+        (catch 'found-distillate
+          (if single-word?
+              (daselt-abv--try-cands rseq choice table layout :rep? rep?)
+            (let (prior-variants)
+              (cl-loop for word-num from 0 to (1- (length sorted-words))
+                       do (let* ((word-plist (nth word-num sorted-words))
+                                 (word-morph-seq (plist-get word-plist :morphs))
+                                 (word-string (plist-get word-plist :string))
+                                 (word-beginning (car (plist-get word-plist :morph-positions)))
+                                 (rich-word-morph-seq (make-abv-rich-morph-sequence
+                                                       :morph-sequence word-morph-seq
+                                                       :composite-string word-string
+                                                       :word-sequence (list word-plist)))
+                                 (word-dist (mapcar (lambda (cns)
+                                                      (cons (car cns) (+ word-beginning (cdr cns))))
+                                                    (or (abv-language-table-get-distillate-sequence table word-morph-seq t)
+                                                        (and (if (string-match-p
+                                                                  (abv-rx-to-string lang (abv-script-combined-separator-rx lang '(ms)))
+                                                                  word-string)
+                                                                 (if sym
+                                                                     (error "Word \"%s\" in word-sequence of symbol \"%s\" contains a word-separator" word-string sym)
+                                                                   (error "Word \"%s\" contains a word-separator" word-string))
+                                                               (abv-distill table layout :initial-level nil :sync t :beginning-only beginning-only :directed-only directed-only :re-distill nil :rseqs (list rich-word-morph-seq)))
+                                                             (abv-language-table-get-distillate-sequence table word-morph-seq t)))))
+                                 (firsts-of-others (mapcar (lambda (plist)
+                                                             (cons (car (plist-get plist :morphs))
+                                                                   (car (plist-get plist :morph-positions))))
+                                                           (cl-subseq sorted-words (1+ word-num)))))
+                            (setq choice (append choice word-dist))
+                            (setq prior-variants
+                                  (if prior-variants
+                                      (apply #'append
+                                             (cl-loop for var in prior-variants
+                                                      collect (daselt-abv--try-cands
+                                                               rich-word-morph-seq word-dist table layout
+                                                               :context (or var firsts-of-others)
+                                                               :continue t :rep? rep?)))
+                                    (daselt-abv--try-cands
+                                     rich-word-morph-seq word-dist table layout
+                                     :context firsts-of-others :continue t :rep? rep?))))
+                       finally do (progn
+                                    (setq choice (append choice (remq nil (cl-mapcar (lambda (morph idx)
+                                                                                       (if (eq 'formal (cdr morph))
+                                                                                           (cons morph idx)))
+                                                                                     seq (daselt-base-cardinal (length seq))))))
+                                    (daselt-abv--try-cands rseq choice table layout :rep? rep?))))))))))
+
 ;; (cl-defun daselt-abv--try-cands (rseq choice table layout &key context variants continue runlist run-bindings rep?)
 
 ;;   (if choice
@@ -1955,11 +2076,11 @@ morph sequence candidate variants."
 
 
 (cl-defmacro daselt-abv--run-unless-formal-separator-match (lang word-string sym &rest body)
-                          ;; Let's do a quick check here to ensure we don't land in an infinite recursion.
-                          `(if (string-match-p (abv-rx-to-string ,lang (abv-script-combined-separator-rx ,lang '(ms)))
+                                          ;; Let's do a quick check here to ensure we don't land in an infinite recursion.
+                                          `(if (string-match-p (abv-rx-to-string ,lang (abv-script-combined-separator-rx ,lang '(ms)))
                        ,word-string)
-                                                       (if ,sym
-                                                           (error "Word \"%s\" in word-sequence of symbol \"%s\" contains a word-separator" ,word-string ,(symbol-name sym))
+                                                                                       (if ,sym
+                                                                                           (error "Word \"%s\" in word-sequence of symbol \"%s\" contains a word-separator" ,word-string ,(symbol-name sym))
          (error "Word \"%s\" contains a word-separator" ,word-string))
      ,@body))
 
@@ -1993,17 +2114,6 @@ If RESET, reset the given RSEQS but don't clear out the previous distillate."
                            (and initial-level (not no-cache-refresh)))
                        (oref caches new-rich-morph-sequence-cache)
                      rseqs))
-         ;; (new-rich-filtered ; Only distill if you have all necessary data. Takes too long.
-         ;;  (-filter (lambda (rseq)
-         ;;             (and (abv-morph-sequence-full-p rseq)
-         ;;                  (cl-every (lambda (morph)
-         ;;                              (abv-typed-layout-morph-typing
-         ;;                               morph layout lang
-         ;;                               :in-cue (and
-         ;;                                        (= 3 (length (abv-rich-morph-sequence-composite-string rseq))))))
-         ;;                            (abv-rich-morph-sequence-morph-sequence rseq))))
-         ;;           new-rich))
-         ;; (new-rich-sorted (abv-morph-sequences-sort new-rich stats))
          (overall-count (length new-rich))
          (current-count 0)
          distillate
@@ -2024,8 +2134,6 @@ If RESET, reset the given RSEQS but don't clear out the previous distillate."
 
     ;; 2. Process all sequences in a single, globally sorted pass.
     (dolist (rseq new-rich)
-      ;; (unless (abv-rich-morph-sequence-co-atoms rseq)
-      ;;   (abv-rich-morph-sequence-set-co-atoms rseq table))
 
       (setq undistilled? nil)
       (let ((seq (abv-rich-morph-sequence-morph-sequence rseq)))
@@ -2037,104 +2145,38 @@ If RESET, reset the given RSEQS but don't clear out the previous distillate."
                    (sym (and (stringp key)
                              (intern-soft key (oref table obarray))))
                    (final-candidate nil)
-                   (rep? (abv-rich-morph-sequence-representable? rseq)))
+                   (rep? (abv-rich-morph-sequence-representable? rseq))
+                   (already-distillate (or (gethash seq (oref caches reverse-distillate-cache))))
+                   (skip-distillation nil))
 
-              (if (= 1 (length seq))
-                  (setq final-candidate (mapcar (lambda (morph) (cons morph 0)) seq)) ; For one-morph strings we can skip the entire choice algorithm.
+              (when already-distillate
+                (setq skip-distillation
+                      (daselt-abv--handle-distillate-collision
+                       table layout caches seq already-distillate lang)))
 
-                (let* ((words (abv-language-table-sequence-words-layout rseq table word-separator-regexp))
-                       (single-word? (or (not words) ; If we can't isolate the words, let's analyze them as one-word sequences.
-                                         (= (length words) 1)))
-                       (choice (if single-word? (abv-language-table-distillation-choice-sequence ; We'll try multi-words without choice-sequences for now.
-                                                 rseq table (unless single-word? words))))
-                       (sorted-words (and words (abv-language-table-sort-words words table))))
-                  (setq final-candidate
-                        (catch 'found-distillate
-                          (if single-word?
-                              (daselt-abv--try-cands rseq choice table layout :rep? rep?)
+              (if skip-distillation
+                  (progn
+                    (push rseq daselt-abv-undistilled)
+                    (setq undistilled? t))
 
-                            (let (prior-variants)
-                              (cl-loop for word-num from 0 to (1- (length sorted-words))
-                                       do (let* ((word-plist (nth word-num sorted-words))
-                                                 (word-morph-seq (plist-get word-plist :morphs))
-                                                 (word-string (plist-get word-plist :string))
-                                                 (word-beginning (car (plist-get word-plist :morph-positions)))
-                                                 (rich-word-morph-seq (make-abv-rich-morph-sequence
-                                                                       :morph-sequence word-morph-seq
-                                                                       :composite-string word-string
-                                                                       :word-sequence (list word-plist)))
-                                                 (word-dist (mapcar (lambda (cns)
-                                                                      (cons (car cns) (+ word-beginning (cdr cns))))
+                (setq final-candidate (daselt-abv--find-distillate-candidate
+                                       rseq table layout lang word-separator-regexp
+                                       sym seq rep? beginning-only directed-only))
 
-                                                                    (or (abv-language-table-get-distillate-sequence
-                                                                         table word-morph-seq t)
-
-                                                                        ;; 3. Create a distillate if none is found
-                                                                        ;; (i. e. for one-word sequences).
-                                                                        ;; Let's check the word string really doesn't contain
-                                                                        ;; word-separators, or we might run an infinite loop.
-                                                                        (and
-                                                                         (if
-                                                                             (string-match-p
-                                                                              (abv-rx-to-string lang (abv-script-combined-separator-rx lang '(ms)))
-                                                                              word-string)
-                                                                             (if sym
-                                                                                 (error
-                                                                                  "Word \"%s\" in word-sequence of symbol \"%s\" contains a word-separator"
-                                                                                  word-string "sym")
-                                                                               (error "Word \"%s\" contains a word-separator" word-string))
-                                                                           (abv-distill table layout :initial-level nil :sync t :beginning-only
-                                                                                        beginning-only :directed-only directed-only :re-distill nil
-                                                                                        :rseqs (list rich-word-morph-seq)))
-
-                                                                         (abv-language-table-get-distillate-sequence
-                                                                          table word-morph-seq t)))))
-
-                                                 (firsts-of-others
-                                                  (mapcar (lambda (plist)
-                                                            (cons (car (plist-get plist :morphs))
-                                                                  (car (plist-get plist :morph-positions))))
-                                                          (cl-subseq sorted-words (1+ word-num)))))
-
-                                            (setq choice (append choice word-dist))
-                                            (setq prior-variants (if prior-variants
-                                                                     (apply #'append
-                                                                            (cl-loop for var in prior-variants   ; Induction step.
-                                                                                     collect (daselt-abv--try-cands
-                                                                                              rich-word-morph-seq word-dist table layout
-                                                                                              :context (or var firsts-of-others)
-                                                                                              :continue t
-                                                                                              :rep? rep?)))
-                                                                   (daselt-abv--try-cands
-                                                                    rich-word-morph-seq word-dist table layout
-                                                                    :context firsts-of-others
-                                                                    :continue t
-                                                                    :rep? rep?)))
-                                            )
-                                       ;; Finally try with all morphs.
-                                       finally do (progn (setq choice (append choice (remq nil (cl-mapcar (lambda (morph idx)
-                                                                                                            (if (eq 'formal (cdr morph))
-                                                                                                                (cons morph idx)))
-                                                                                                          seq (daselt-base-cardinal (length seq))))))
-                                                         (daselt-abv--try-cands rseq choice table layout :rep? rep?))
-
-                                       )))))))
-
-              ;; 3. Get positions and register the distillate.
-              (if final-candidate
-                  (let ((positions (sort (mapcar #'cdr final-candidate))))
-                    (abv-language-table-register-distillate
-                     table (abv-rich-morph-sequence-morph-sequence rseq) positions layout rep? sym))
-                (push rseq daselt-abv-undistilled)
-                (setq undistilled? t)))))
+                ;; 3. Get positions and register the distillate.
+                (if final-candidate
+                    (let ((positions (sort (mapcar #'cdr final-candidate))))
+                      (abv-language-table-register-distillate
+                       table (abv-rich-morph-sequence-morph-sequence rseq) positions layout rep? sym))
+                  (push rseq daselt-abv-undistilled)
+                  (setq undistilled? t))))))
 
       (when status-symbol
         (cl-incf (slot-value status-symbol 'current-count)))
 
       (cl-incf current-count)
       (if initial-level (message (if undistilled? " \"%s\" could not be distilled, %s of %s complete."
-                                   "Distilled \"%s\", %s of %s complete."
-                                   )
+                                   "Distilled \"%s\", %s of %s complete.")
                                  (and (abv-rich-morph-sequence-composite-string rseq)
                                       (abv-rich-morph-sequence-composite-string rseq))
                                  current-count overall-count))
@@ -2147,11 +2189,10 @@ If RESET, reset the given RSEQS but don't clear out the previous distillate."
       (abv-language-table-get-distillate-sequence table (car rseqs))
     table))
 
-
 (cl-defmethod abv-distill ((table abv-language-table) (layout daselt-abv-layout)
                            &key (sync t) re-distill (beginning-only t) (directed-only t) rseqs (initial-level t) no-cache-refresh reset)
-                  "Daselt-specific distillation algorithm using multi-word
-                  variation.
+                              "Daselt-specific distillation algorithm using
+                  multi-word variation.
 
 This method implements the oplax distillation strategy. It processes all
 sequences in a stable, length-sorted order.
@@ -2165,27 +2206,27 @@ Representable sequences must yield unique distillate strings, while
 non-representable ones do not, though uniqueness is still preferred.
 
 When SYNC is nil, this operation runs in the background."
-                  (if sync
-                                      (daselt-abv--distill-helper table layout :rseqs rseqs :re-distill re-distill :beginning-only beginning-only :directed-only directed-only :initial-level initial-level :no-cache-refresh no-cache-refresh :reset reset)
-                    (let* ((lang (oref table language))
+                              (if sync
+                                                              (daselt-abv--distill-helper table layout :rseqs rseqs :re-distill re-distill :beginning-only beginning-only :directed-only directed-only :initial-level initial-level :no-cache-refresh no-cache-refresh :reset reset)
+                                (let* ((lang (oref table language))
            (lname (and lang (oref lang name)))
            (status-symbol (intern (format "abv-progress-distill-%s-%s-%s"
                                           (oref table name)
                                           (oref layout name)
                                           lname))))
       (eval `(progn
-                               (defvar ,status-symbol nil
-                                 ,(format "Progress status for distilling table %s with layout %s for language %s."
+                                           (defvar ,status-symbol nil
+                                             ,(format "Progress status for distilling table %s with layout %s for language %s."
                           (oref table name)
                           (oref layout name)
                           lname))
-                               (abv-run-in-background
-                                                   ,status-symbol
-                                 (daselt-abv--distill-helper ,table ,layout :status-symbol ,status-symbol :beginning-only ,beginning-only :directed-only ,directed-only :reset ,reset)))))))
+                                           (abv-run-in-background
+                                                                           ,status-symbol
+                                             (daselt-abv--distill-helper ,table ,layout :status-symbol ,status-symbol :beginning-only ,beginning-only :directed-only ,directed-only :reset ,reset)))))))
 
 (defun my-one-hot (dim idx)
-  "Return a list of length DIM with t at IDX and nil elsewhere."
-  (cl-loop for k below dim collect (and (= k idx) t)))
+    "Return a list of length DIM with t at IDX and nil elsewhere."
+    (cl-loop for k below dim collect (and (= k idx) t)))
 
 (defun daselt-abv--make-search-rings (len &optional dim)
   "Return the rings for sequences of length LEN over DIM positions (default 3)."
@@ -2200,29 +2241,30 @@ When SYNC is nil, this operation runs in the background."
 
 
 (cl-defmethod abv-typed-layout-embellished-sequence-string ((seq list)
-                                                            (layout daselt-abv-layout)
-                                                            (table abv-language-table)
-                                                            &key taken-strings)
-  "Daselt method for `abv-typed-layout-embellished-sequence-string'.
+                                                        (layout daselt-abv-layout)
+                                                        (table abv-language-table)
+                                                        &key taken-strings)
+                    "Daselt method for
+                `abv-typed-layout-embellished-sequence-string'.
 
 This method uses `daselt-abv--embellish' to systematically generate variations
 of the typing string for SEQ until one is found that is not already in the
 table's reverse distillate string cache."
-  (let* ((language (oref table language))
+                    (let* ((language (oref table language))
          (indexed-coords (apply #'append (cl-mapcar (lambda (morph idx)
-                                                      (let ((coords (abv-plain-value (abv-typed-layout-morph-typing morph layout language))))
+                                                                        (let ((coords (abv-plain-value (abv-typed-layout-morph-typing morph layout language))))
                                                         (if (daselt-coords-p coords)
-                                                            (list (cons idx coords))
-                                                          (mapcar (lambda (coord) (cons idx coord))
+                                                                                                (list (cons idx coords))
+                                                                            (mapcar (lambda (coord) (cons idx coord))
                                                                   coords))))
                                                     seq (daselt-base-cardinal (length seq)))))
          (base-coords (mapcar #' cdr indexed-coords))
          (base-string (apply #'concat (mapcar (lambda (coords)
-                                                (daselt-coords-binding coords))
+                                                                  (daselt-coords-binding coords))
                                               base-coords)))
          (base-chars (string-to-list base-string))
          (base-data (list (cl-mapcar (lambda (char idx-coords)
-                                       (let ((idx (car idx-coords))
+                                                         (let ((idx (car idx-coords))
                                              (coords (cdr idx-coords)))
                                          (cons (cons char idx)
                                                (cons coords (char-to-string char)))))
@@ -2242,21 +2284,21 @@ table's reverse distillate string cache."
           (dolist (ring embellishment-search-rings)
             (let* ((embellished-typings (daselt-abv--embellish base-data ring))
                    (embellished-strings (mapcar (lambda (typings)
-                                                  (let* ((pv-seq (mapcar #'cdr typings)))
+                                                                    (let* ((pv-seq (mapcar #'cdr typings)))
                                                     (when (cl-every (lambda (rpv) ; Let's filter out invalid embellishments by checking that each morph gets a right placeval.
-                                                                      (and-let* ((meta (car rpv))
+                                                                                        (and-let* ((meta (car rpv))
                                                                                  (pv (cdr rpv))
                                                                                  (idx (cdr meta))
                                                                                  (orig (nth idx seq))
                                                                                  (type (cdr orig))
                                                                                  (slot-sym (if (memq type `(formal morph-separator))
-                                                                                               `separator-placevals
-                                                                                             (intern (concat (symbol-name type) "-placevals"))))
+                                                                                                                                   `separator-placevals
+                                                                                                               (intern (concat (symbol-name type) "-placevals"))))
                                                                                  (type-pvs (slot-value layout slot-sym)))
                                                                         (member pv type-pvs)))
                                                                     typings)
                                                       (mapconcat (lambda (pv)
-                                                                   (cdr pv))
+                                                                                     (cdr pv))
                                                                  pv-seq))))
                                                 embellished-typings)))
               (setq found-cands (append found-cands embellished-strings))
@@ -2291,9 +2333,9 @@ table's reverse distillate string cache."
                                        base-data))
                (fallback (concat base-string "␟")))
           (if (not (cl-member fallback taken-strings :test #'string=))
-              fallback
-            ;; Fallback: append a number after ␠.
-            (let ((i 1))
+                                                  fallback
+                              ;; Fallback: append a number after ␠.
+                              (let ((i 1))
               (cl-loop
                do (let* ((candidate (format "%s␟%d" base-string i)))
                     (when (not (cl-member candidate taken-strings :test #'string=))
@@ -2305,12 +2347,13 @@ table's reverse distillate string cache."
                                                     (layout abv-typed-layout)
                                                     (language abv-language)
                                                     &key in-cue)
-  "Return a string representation of the typing for MORPH.
+                                                "Return a string representation
+                              of the typing for MORPH.
 
 Queries LAYOUT for the typing assigned to MORPH within LANGUAGE. If IN-CUE is
 non-nil, assume it is inside a cue sequence. Special coordinates like (4 2 0)
 and (6 2 0) are translated into printable Unicode separators."
-  (let ((typing (abv-plain-value
+                                                (let ((typing (abv-plain-value
                  (abv-typed-layout-morph-typing morph layout
                                                 language :in-cue
                                                 in-cue))))
@@ -2324,14 +2367,14 @@ and (6 2 0) are translated into printable Unicode separators."
                            (stringp (cdr typing)))
                       (daselt-coords-binding (car typing)))
                      (t (mapconcat (lambda (coords)
-                                     (if (and (daselt-coords-p (car coords))
+                                                                                   (if (and (daselt-coords-p (car coords))
                                               (stringp (cdr coords)))
-                                         (daselt-coords-binding
+                                                                                                                                     (daselt-coords-binding
                                           (car coords))
                                        (daselt-coords-binding
                                         coords)))
-                                   typing)))
-      "")))
+                typing)))
+"")))
 
 (provide 'daselt-abv)
 ;;; daselt-abv.del ends here
