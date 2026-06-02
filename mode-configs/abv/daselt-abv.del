@@ -1577,9 +1577,8 @@ If CHANGE-COORDINATES is t, look up the coordinates that bind to C1 and C2 via
 `daselt-bind--get-unique-layout-match', then swap them in all coordinate-valued
 slots of GRAPH.
 
-For string-valued slots such as `cue-table' and
-`morph-sequence-table', apply the usual string character exchange via
-`abv--exchange-chars-in-string'.
+For string-valued slots such as `cue-table' and `morph-sequence-table', apply
+the usual string character exchange via `abv--exchange-chars-in-string'.
 
 Handle both single coordinates and lists of coordinates in values."
   (when change-coordinates
@@ -1650,8 +1649,7 @@ Handle both single coordinates and lists of coordinates in values."
 
 
 (defun daselt-abv--word-choice-first (word-desc choice-positions)
-  "Return the first-choice morph and its global position for
-                    WORD-DESC.
+  "Return the first-choice morph and its global position for WORD-DESC.
 
 If no choice position falls within the word's morph span, this falls back to the
 very first morph of the word. The return value is a cons `(GLOBAL-POSITION .
@@ -1867,24 +1865,24 @@ representable, and MAX? indicates if a maximal check is required."
 
 
 (cl-defun daselt-abv--try-cands
-    (rseq choice table layout &key context variants continue rep?)
-  "Recursively try candidate variations for RSEQ using CHOICE on LAYOUT.
+        (rseq choice table layout &key context variants continue rep?)
+    "Recursively try candidate variations for RSEQ using CHOICE on LAYOUT.
 
 TABLE is the `abv-language-table'. CONTEXT and VARIANTS track the ongoing
 combination state. CONTINUE and REP? govern whether the algorithm should stop
 after the first unique candidate or exhaust variations. Return a list of valid
 morph sequence candidate variants."
-  (let* ((binding-specs
+    (let* ((binding-specs
           (mapcar
            (lambda (type)
-             (eval
+               (eval
               `(if (cl-some (lambda (morph-idx)
-                              (eq (quote ,type)
+                                (eq (quote ,type)
                                   (cdar morph-idx)))
                             (quote ,choice))
-                   (cons (cl-remove-if-not
+                       (cons (cl-remove-if-not
                           (lambda (morph-idx)
-                            (eq (quote ,type)
+                              (eq (quote ,type)
                                 (cdar morph-idx)))
                           (quote ,choice))
                          (quote ,type)))))
@@ -1899,11 +1897,11 @@ morph sequence candidate variants."
           (remq nil
                 (mapcar
                  (lambda (affixes+pos+type)
-                   (when affixes+pos+type
+                     (when affixes+pos+type
                      (let ((binds-of-type (abv-morph-powerlist (car affixes+pos+type))))
                        (if (eq 'root (cdr affixes+pos+type))
-                           (remq nil binds-of-type)
-                         binds-of-type))))
+                               (remq nil binds-of-type)
+                           binds-of-type))))
                  `(,formal+pos+type ,morph-separators+pos+type
                                     ,infixes+pos+type ,prefixes+pos+type
                                     ,(cons (nreverse
@@ -1918,14 +1916,14 @@ morph sequence candidate variants."
                       (max? (not continue)))
 
       (if run-bindings
-          (let  ((possible-subsets (car run-bindings))
+              (let  ((possible-subsets (car run-bindings))
                  (future-variations (cdr run-bindings)))
 
             (cl-loop for type-subset in possible-subsets
                      do (let ((new-runlist (append runlist type-subset)))
                           (recur new-runlist future-variations rep? nil))
                      finally do (if max?
-                                    (let ((new-runlist (append runlist (car (last possible-subsets)))))
+                                        (let ((new-runlist (append runlist (car (last possible-subsets)))))
                                       (recur new-runlist future-variations rep? t)))))
 
         (let* ((cand-seq runlist)
@@ -1936,19 +1934,19 @@ morph sequence candidate variants."
             (push (cl-union cand-seq context :test #'equal) new-variants)))))
 
     (if continue
-        new-variants
-      (if (abv-rich-morph-sequence-representable? rseq)
-          (progn
-            (setf (abv-rich-morph-sequence-representable? rseq)
+            new-variants
+        (if (abv-rich-morph-sequence-representable? rseq)
+              (progn
+              (setf (abv-rich-morph-sequence-representable? rseq)
                   nil)
 
-            (named-let recur ((runlist nil)
+              (named-let recur ((runlist nil)
                               (run-bindings new-run-bindings)
                               (rep? nil)
                               (variants variants))
 
               (if run-bindings
-                  (let ((possible-subsets (car run-bindings))
+                      (let ((possible-subsets (car run-bindings))
                         (future-variations (cdr run-bindings)))
 
                     (dolist (type-subset possible-subsets)
@@ -1968,17 +1966,16 @@ morph sequence candidate variants."
          "Morph-sequence collision in %s, use\n
 `abv-edit-morph-sequence-collisions' or similar"
          (or (ignore-errors (oref table name)) table)))))
-  )
+    )
 
 
 (defun daselt-abv--handle-distillate-collision (table layout caches seq
                                                       already-distillate lang)
-        "Handle a collision where SEQ is already the distillate of
-        ALREADY-DISTILLATE.
+  "Handle a collision where SEQ is already the distillate of ALREADY-DISTILLATE.
 
 Prompt the user for action. Return non-nil if distillation for SEQ should be
 skipped."
-        (let ((choice (read-char-choice
+  (let ((choice (read-char-choice
                  (format "Sequence %s is already the distillate of %s. [q]uit, [a]nyway, [r]e-distill other? "
                          seq already-distillate)
                  '(?q ?a ?r)))
@@ -1992,10 +1989,10 @@ skipped."
        (let* ((oa (oref table obarray))
               (hoa (and (slot-boundp table 'hidden-obarray) (oref table hidden-obarray)))
               (seq2-sym (cl-some (lambda (oar)
-                                         (and (obarrayp oar)
+                                   (and (obarrayp oar)
                                         (catch 'found
                                           (mapatoms (lambda (s)
-                                                            (when (equal (get s :morph-sequence) already-distillate)
+                                                      (when (equal (get s :morph-sequence) already-distillate)
                                                         (throw 'found s)))
                                                     oar))))
                                  (list oa hoa)))
@@ -2014,9 +2011,9 @@ skipped."
                 :composite-string comp-str
                 :key-string key-str)))
          (if rseq2
-                         (if (y-or-n-p "Reset typings and rebind symbols for the other sequence? ")
-                             (abv-language-table-rebind-sequences table layout (list rseq2))
-                     (abv-distill table layout :rseqs (list rseq2) :sync t :reset t))
+             (if (y-or-n-p "Reset typings and rebind symbols for the other sequence? ")
+                 (abv-language-table-rebind-sequences table layout (list rseq2) :reset t)
+               (abv-distill table layout :rseqs (list rseq2) :sync t :reset t))
            (message "Could not find rich sequence for %s" already-distillate))
 
          (remhash already-distillate (oref table distillate))
@@ -2027,15 +2024,15 @@ skipped."
 (defun daselt-abv--find-distillate-candidate (rseq table layout
                                                    lang word-separator-regexp
                                                    sym seq rep? beginning-only directed-only)
-              "Find and return the final distillation candidate for RSEQ.
+                "Find and return the final distillation candidate for RSEQ.
 
 This function handles both single-word and multi-word morph sequences."
-              (if (= 1 (length seq))
-                              (mapcar (lambda (morph) (cons morph 0)) seq)
-                (let* ((words (abv-language-table-sequence-words-layout rseq table word-separator-regexp))
+                (if (= 1 (length seq))
+                                  (mapcar (lambda (morph) (cons morph 0)) seq)
+                  (let* ((words (abv-language-table-sequence-words-layout rseq table word-separator-regexp))
            (single-word? (or (not words) (= (length words) 1)))
            (choice (if single-word?
-                                               (abv-language-table-distillation-choice-sequence rseq table (unless single-word? words))))
+                                                   (abv-language-table-distillation-choice-sequence rseq table (unless single-word? words))))
            (sorted-words (and words (abv-language-table-sort-words words table)))
            (caches (oref table caches))
            (already-distillate (or (gethash (mapcar #'car choice) (oref caches reverse-distillate-cache))))
@@ -2049,8 +2046,8 @@ This function handles both single-word and multi-word morph sequences."
       (unless skip-distillation
         (catch 'found-distillate
           (if single-word?
-                                      (daselt-abv--try-cands rseq choice table layout :rep? rep?)
-                        (let (prior-variants)
+                                          (daselt-abv--try-cands rseq choice table layout :rep? rep?)
+                          (let (prior-variants)
               (cl-loop for word-num from 0 to (1- (length sorted-words))
                        do (let* ((word-plist (nth word-num sorted-words))
                                  (word-morph-seq (plist-get word-plist :morphs))
@@ -2061,24 +2058,24 @@ This function handles both single-word and multi-word morph sequences."
                                                        :composite-string word-string
                                                        :word-sequence (list word-plist)))
                                  (word-dist (mapcar (lambda (cns)
-                                                                  (cons (car cns) (+ word-beginning (cdr cns))))
+                                                                    (cons (car cns) (+ word-beginning (cdr cns))))
                                                     (or (abv-language-table-get-distillate-sequence table word-morph-seq t)
                                                         (and (if (string-match-p
                                                                   (abv-rx-to-string lang (abv-script-combined-separator-rx lang '(ms)))
                                                                   word-string)
-                                                                                         (if sym
-                                                                                             (error "Word \"%s\" in word-sequence of symbol \"%s\" contains a word-separator" word-string sym)
-                                                                               (error "Word \"%s\" contains a word-separator" word-string))
+                                                                                             (if sym
+                                                                                                 (error "Word \"%s\" in word-sequence of symbol \"%s\" contains a word-separator" word-string sym)
+                                                                                 (error "Word \"%s\" contains a word-separator" word-string))
                                                                (abv-distill table layout :initial-level nil :sync t :beginning-only beginning-only :directed-only directed-only :re-distill nil :rseqs (list rich-word-morph-seq)))
                                                              (abv-language-table-get-distillate-sequence table word-morph-seq t)))))
                                  (firsts-of-others (mapcar (lambda (plist)
-                                                                         (cons (car (plist-get plist :morphs))
+                                                                           (cons (car (plist-get plist :morphs))
                                                                    (car (plist-get plist :morph-positions))))
                                                            (cl-subseq sorted-words (1+ word-num)))))
                             (setq choice (append choice word-dist))
                             (setq prior-variants
                                   (if prior-variants
-                                                              (apply #'append
+                                                                  (apply #'append
                                              (cl-loop for var in prior-variants
                                                       collect (daselt-abv--try-cands
                                                                rich-word-morph-seq word-dist table layout
@@ -2088,11 +2085,11 @@ This function handles both single-word and multi-word morph sequences."
                                      rich-word-morph-seq word-dist table layout
                                      :context firsts-of-others :continue t :rep? rep?))))
                        finally do (progn
-                                                (setq choice (append choice (remq nil (cl-mapcar (lambda (morph idx)
-                                                                                                   (if (eq 'formal (cdr morph))
-                                                                                                                   (cons morph idx)))
+                                                  (setq choice (append choice (remq nil (cl-mapcar (lambda (morph idx)
+                                                                                                     (if (eq 'formal (cdr morph))
+                                                                                                                       (cons morph idx)))
                                                                                      seq (daselt-base-cardinal (length seq))))))
-                                                (daselt-abv--try-cands rseq choice table layout :rep? rep?))))))))))
+                                                  (daselt-abv--try-cands rseq choice table layout :rep? rep?))))))))))
 
 ;; (cl-defun daselt-abv--try-cands (rseq choice table layout &key context variants continue runlist run-bindings rep?)
 
@@ -2313,8 +2310,7 @@ When SYNC is nil, this operation runs in the background."
                                                             (layout daselt-abv-layout)
                                                             (table abv-language-table)
                                                             &key taken-strings)
-  "Daselt method for
-                `abv-typed-layout-embellished-sequence-string'.
+  "Daselt method for `abv-typed-layout-embellished-sequence-string'.
 
 This method uses `daselt-abv--embellish' to systematically generate variations
 of the typing string for SEQ until one is found that is not already in the
@@ -2416,12 +2412,12 @@ table's reverse distillate string cache."
                                                     (layout abv-typed-layout)
                                                     (language abv-language)
                                                     &key in-cue)
-  "Return a string representation of the typing for MORPH.
+    "Return a string representation of the typing for MORPH.
 
 Queries LAYOUT for the typing assigned to MORPH within LANGUAGE. If IN-CUE is
 non-nil, assume it is inside a cue sequence. Special coordinates like (4 2 0)
 and (6 2 0) are translated into printable Unicode separators."
-  (let ((typing (abv-plain-value
+    (let ((typing (abv-plain-value
                  (abv-typed-layout-morph-typing morph layout
                                                 language :in-cue
                                                 in-cue))))
@@ -2435,14 +2431,244 @@ and (6 2 0) are translated into printable Unicode separators."
                            (stringp (cdr typing)))
                       (daselt-coords-binding (car typing)))
                      (t (mapconcat (lambda (coords)
-                                     (if (and (daselt-coords-p (car coords))
+                                       (if (and (daselt-coords-p (car coords))
                                               (stringp (cdr coords)))
-                                         (daselt-coords-binding
+                                             (daselt-coords-binding
                                           (car coords))
                                        (daselt-coords-binding
                                         coords)))
                                    typing)))
       "")))
 
+;;;; Inflection information decoding from syntax-data characters
+
+(defun daselt-abv--char-coord (layout char)
+  "Return the Daselt coordinate triple (LAYER ROW COL) for CHAR on LAYOUT.
+
+Returns nil when CHAR has no placeval on LAYOUT."
+  (when-let ((pv (abv-layout-char-placeval layout char)))
+    (car pv)))
+
+(defun daselt-abv--coord-layer (coord)
+  "Return the layer component of Daselt coordinate COORD."
+  (nth 0 coord))
+
+(defun daselt-abv--coord-row (coord)
+  "Return the row component of Daselt coordinate COORD."
+  (nth 1 coord))
+
+(defun daselt-abv--coord-col (coord)
+  "Return the column component of Daselt coordinate COORD."
+  (nth 2 coord))
+
+(defun daselt-abv--lower-layer-p (layer)
+  "Return non-nil if LAYER is a lower layer in a Daselt layer pair.
+
+The layer pairs are (1 . 2), (4 . 3), (5 . 6), (8 . 7); lower layers are 1, 4,
+5, 8."
+  (memq layer '(1 4 5 8)))
+
+(defun daselt-abv--number-from-layer (layer)
+  "Decode grammatical number from LAYER.
+
+Lower layers (1,4,5,8) denote singular; upper layers denote plural."
+  (if (daselt-abv--lower-layer-p layer) 'singular 'plural))
+
+(defun daselt-abv--negate-from-layer (layer)
+  "Decode negation from LAYER.
+
+Layer pair (1,2) means nil (no negation); pair (5,6) means t (negated). Returns
+nil for other layers."
+  (cond ((memq layer '(1 2)) nil)
+        ((memq layer '(5 6)) t)))
+
+(defun daselt-abv--tense-from-col (col)
+  "Decode tense from column COL.
+
+Columns -5,-4 encode far/near-past; -2 encodes past; -1,0,1 encode present; 2
+encodes future; 4,5 encode near/far-future. Other columns return nil."
+  (cond ((= col -2) 'past)
+        ((memq col '(-1 0 1)) 'present)
+        ((= col 2) 'future)
+        ;; Left side broadly past-like, right side future-like.
+        ((< col -2) 'past)
+        ((> col 2) 'future)))
+
+(defun daselt-abv--person-from-row (row)
+  "Decode grammatical person from row ROW.
+
+Row -1 is first person, 0 is third, 1 is second."
+  (cond ((= row -1) 1)
+        ((= row 0) 3)
+        ((= row 1) 2)))
+
+(defun daselt-abv--aspect-from-col (col)
+  "Decode aspect from column COL (absolute value 2 or 3).
+
+Column -3 is perfect, -2 progressive, 2 perfect-progressive, 3 simple."
+  (cond ((= col -3) 'perfect)
+        ((= col -2) 'progressive)
+        ((= col 2) 'perfect-progressive)
+        ((= col 3) 'simple)))
+
+(defun daselt-abv--mood-from-row (row)
+  "Decode mood from row ROW.
+
+Row -1 is subjunctive, 0 indicative, 1 imperative."
+  (cond ((= row -1) 'subjunctive)
+        ((= row 0) 'indicative)
+        ((= row 1) 'imperative)))
+
+(defun daselt-abv--voice-from-layer (layer)
+  "Decode voice from LAYER.  Layer 2 denotes passive voice."
+  (if (= layer 2) 'passive 'active))
+
+(defun daselt-abv--case-from-row (row)
+  "Decode grammatical case from row ROW.
+
+Row -1 is common (default), 0 is genitive."
+  (if (= row 0) 'genitive 'common))
+
+(defun daselt-abv--degree-from-row (row)
+  "Decode degree of comparison from row ROW.
+
+Row -1 is positive, 0 comparative, 1 superlative."
+  (cond ((= row -1) 'positive)
+        ((= row 0) 'comparative)
+        ((= row 1) 'superlative)))
+
+(defun daselt-abv--gender-from-col (col)
+  "Decode gender from column COL.
+
+Column -2 is masculine, -1 feminine, 0 neuter."
+  (cond ((= col -2) 'masculine)
+        ((= col -1) 'feminine)
+        ((= col 0) 'neuter)))
+
+(defun daselt-abv--verb-first-char-info (coord)
+  "Decode COORD into first-character verb inflection features.
+
+Returns a plist with :tense, :person, :number, and :negate."
+  (let* ((col (daselt-abv--coord-col coord))
+         (row (daselt-abv--coord-row coord))
+         (layer (daselt-abv--coord-layer coord)))
+    `(:tense ,(daselt-abv--tense-from-col col)
+             :person ,(daselt-abv--person-from-row row)
+             :number ,(daselt-abv--number-from-layer layer)
+             :negate ,(daselt-abv--negate-from-layer layer))))
+
+(defun daselt-abv--verb-second-char-info (coord)
+  "Decode COORD into second-character verb inflection features.
+
+Returns a plist with :mood, :aspect, and :voice."
+  (let* ((col (daselt-abv--coord-col coord))
+         (row (daselt-abv--coord-row coord))
+         (layer (daselt-abv--coord-layer coord)))
+    `(:mood ,(daselt-abv--mood-from-row row)
+            :aspect ,(daselt-abv--aspect-from-col col)
+            :voice ,(daselt-abv--voice-from-layer layer))))
+
+(cl-defmethod abv-layout-inflection-info ((layout daselt-abv-layout)
+                                          (_type (eql 'verb)) data)
+  "Return verb inflection info from DATA on a Daselt layout.
+
+DATA is a string of one or two characters from the syntax separator. The first
+character encodes tense, person, number, and negate via its position on the
+layout: - Column encodes tense: -2=past, -1/0/1=present, 2=future, columns <-2
+are past-like, >2 are future-like. - Row encodes person: -1=1st, 0=3rd, 1=2nd. -
+Layer pair encodes negate: (1,2)=nil, (5,6)=t. - Lower layer in pair is
+singular, upper is plural.
+
+The optional second character encodes mood, aspect, and voice: - Column with
+|col| 2-3 encodes aspect: -3=perfect, -2=progressive, 2=perfect-progressive,
+3=simple. - Row encodes mood: -1=subjunctive, 0=indicative, 1=imperative. -
+Layer 2 encodes passive voice, all others active."
+  (let* ((chars (string-to-list (or data "")))
+         (coord1 (and chars (daselt-abv--char-coord layout (car chars))))
+         (coord2 (and (cdr chars)
+                      (daselt-abv--char-coord layout (cadr chars))))
+         (info1 (and coord1 (daselt-abv--verb-first-char-info coord1)))
+         (info2 (and coord2 (daselt-abv--verb-second-char-info coord2))))
+    (append info1 info2)))
+
+(cl-defmethod abv-layout-inflection-info ((layout daselt-abv-layout)
+                                          (_type (eql 'noun)) data)
+  "Return noun inflection info from DATA on a Daselt layout.
+
+DATA is a string of one character. Its position encodes: - Layer pair determines
+number: lower layer=singular, upper=plural. - Row determines case: -1=common,
+0=genitive."
+  (let* ((chars (string-to-list (or data "")))
+         (coord (and chars (daselt-abv--char-coord layout (car chars)))))
+    (when coord
+      `(:number ,(daselt-abv--number-from-layer
+                  (daselt-abv--coord-layer coord))
+                :case ,(daselt-abv--case-from-row
+                        (daselt-abv--coord-row coord))))))
+
+(cl-defmethod abv-layout-inflection-info ((layout daselt-abv-layout)
+                                          (_type (eql 'adjective)) data)
+  "Return adjective inflection info from DATA on a Daselt layout.
+
+DATA is a string of one character. Its row encodes degree of comparison:
+-1=positive, 0=comparative, 1=superlative."
+  (let* ((chars (string-to-list (or data "")))
+         (coord (and chars (daselt-abv--char-coord layout (car chars)))))
+    (when coord
+      `(:degree ,(daselt-abv--degree-from-row
+                  (daselt-abv--coord-row coord))))))
+
+(cl-defmethod abv-layout-inflection-info ((layout daselt-abv-layout)
+                                          (_type (eql 'adverb)) data)
+  "Return adverb inflection info from DATA on a Daselt layout.
+
+DATA is a string of one character. Its row encodes degree of comparison:
+-1=positive, 0=comparative, 1=superlative."
+  (let* ((chars (string-to-list (or data "")))
+         (coord (and chars (daselt-abv--char-coord layout (car chars)))))
+    (when coord
+      `(:degree ,(daselt-abv--degree-from-row
+                  (daselt-abv--coord-row coord))))))
+
+(cl-defmethod abv-layout-inflection-info ((layout daselt-abv-layout)
+                                          (_type (eql 'pronoun)) data)
+  "Return pronoun inflection info from DATA on a Daselt layout.
+
+DATA is a string of one or two characters. The first character encodes person
+and number: - Row encodes person: -1=1st, 0=3rd, 1=2nd. - Layer pair determines
+number: lower=singular, upper=plural.
+
+The optional second character encodes gender and case: - Column encodes gender:
+-2=masculine, -1=feminine, 0=neuter. - Row encodes case: -1=nominative,
+0=objective, 1=possessive."
+  (let* ((chars (string-to-list (or data "")))
+         (coord1 (and chars (daselt-abv--char-coord layout (car chars))))
+         (coord2 (and (cdr chars)
+                      (daselt-abv--char-coord layout (cadr chars))))
+         (info1 (when coord1
+                  `(:person ,(daselt-abv--person-from-row
+                              (daselt-abv--coord-row coord1))
+                            :number ,(daselt-abv--number-from-layer
+                                      (daselt-abv--coord-layer coord1)))))
+         (info2 (when coord2
+                  `(:gender ,(daselt-abv--gender-from-col
+                              (daselt-abv--coord-col coord2))
+                            :case ,(pcase (daselt-abv--coord-row coord2)
+                                     (-1 'nominative)
+                                     (0 'objective)
+                                     (1 'possessive-determiner))))))
+    (append info1 info2)))
+
+(cl-defmethod abv-layout-inflection-info ((layout daselt-abv-layout)
+                                          (_type (eql 'determiner)) data)
+  "Return determiner inflection info from DATA on a Daselt layout.
+
+DATA is a string of one character. Its layer pair determines number: lower
+layer=singular, upper=plural."
+  (let* ((chars (string-to-list (or data "")))
+         (coord (and chars (daselt-abv--char-coord layout (car chars)))))
+    (when coord
+      `(:number ,(daselt-abv--number-from-layer
+                  (daselt-abv--coord-layer coord))))))
 (provide 'daselt-abv)
 ;;; daselt-abv.del ends here
