@@ -312,8 +312,10 @@ Requires `math-preview'."
 (defun daselt-latex-isearchp-within-mathmode ()
   "This function does a search restricted to mathmode."
   (interactive)
-  (let ((isearch-filter-predicate 'check-math-mode))
-    (call-interactively #'isearch-forward)))
+  (let ((old-pred isearch-filter-predicate))
+    (condition-case nil (progn (setq-local isearch-filter-predicate 'check-math-mode)
+                               (call-interactively #'isearch-forward))
+      (setq-local isearch-filter-predicate old-pred))))
 
 ;;;;; Replacing
 (daselt-base-def-by-forms

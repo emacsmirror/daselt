@@ -84,11 +84,21 @@ The filtering uses a predefined mapping of paired layers."
 Computes valid placevals, applies class filters and separator rules, sets up the
 layer pairs, and calculates root, prefix, infix, and suffix placevals for
 Daselt. Also sets the default save file location."
-  (let* ((script (abv-script)))
+  (let* ((script (abv-script))
+         (parse-data (abv-parse-data)))
     (cl-flet* ((get-signs (syms)
                  (cl-remove-duplicates
                   (apply #'append (mapcar (lambda (sym)
-                                            (slot-value script sym))
+                                            (let ((signs (slot-value
+                                                          (if (memq sym '(expansion-beginning-separator
+                                                                          expansion-end-separator
+                                                                          syntax-separator))
+                                                              parse-data
+                                                            script)
+                                                          sym)))
+                                              (if (atom signs)
+                                                  (list signs)
+                                                signs)))
                                           syms))))
                (remove-signs (syms placevals)
                  (cl-remove-if (lambda (pv)
@@ -119,16 +129,20 @@ Daselt. Also sets the default save file location."
                                   (4 -1 -2) ; LaTeX math-mode
                                   (4 -1 2) ; Yasnippets
                                   ))
-             (standard-placevals (remove-positions special-positions
-                                                   (remove-signs '(morph-separator-signs
-                                                                   word-separator-signs
-                                                                   line-separator-signs
-                                                                   opening-bracket-signs
-                                                                   closing-bracket-signs
-                                                                   quotation-signs
-                                                                   subsentence-separator-signs
-                                                                   sentence-separator-signs)
-                                                                 candidate-placevals)))
+             (standard-placevals (remove-positions
+                                  special-positions
+                                  (remove-signs '(morph-separator-signs
+                                                  word-separator-signs
+                                                  line-separator-signs
+                                                  opening-bracket-signs
+                                                  closing-bracket-signs
+                                                  quotation-signs
+                                                  subsentence-separator-signs
+                                                  sentence-separator-signs
+                                                  expansion-beginning-separator
+                                                  expansion-end-separator
+                                                  syntax-separator)
+                                                candidate-placevals)))
              (special-prefix-positions '((3 1 0) ; Major mode prefix
                                          (4 1 0) ; Capitalization prefix
                                          (5 1 0) ; Name prefix
@@ -1714,133 +1728,15 @@ heuristics (extremal forms, outward-to-inward affix combinations). Uses
       (remq nil (abv-morph-powerlist word-morphs)))))
 
 (defun daselt-abv--apply-word-variant (base-seq word-desc word-variant)
-        "Return a new sequence by substituting WORD-VARIANT for a word in
-      BASE-SEQ.
+  "Return a new sequence by substituting WORD-VARIANT for a word in BASE-SEQ.
 
 WORD-DESC describes the target word's position in BASE-SEQ."
-        (let* ((positions (plist-get word-desc :morph-positions))
+  (let* ((positions (plist-get word-desc :morph-positions))
          (start (car positions))
          (end (car (last positions))))
     (append (cl-subseq base-seq 0 start)
             word-variant
             (cl-subseq base-seq (1+ end)))))
-
-;; Unoptimized
-;; (cl-defun daselt-abv--distill-helper (table layout &key status-symbol re-distill beginning-only directed-only)
-;;   "Helper for `abv-distill' to run in a thread.
-
-;; This function encapsulates the core logic of the Daselt-specific distillation
-;; algorithm. It processes all sequences in TABLE, generating distillates based on
-;; multi-word variation.
-
-;; RE-DISTILL, if non-nil, forces re-computation. STATUS-SYMBOL is an optional
-;; progress tracker used by `abv-run-in-background'."
-;;   (message "Starting Daselt distillation for table %s..." (oref table name))
-
-;;   (abv-language-table-set-distillation-caches table :reset re-distill :beginning-only beginning-only :directed-only directed-only :statistics (abv-language-read-statistics table layout))
-
-;;   (let* ((lang (oref table language))
-;;          (caches (oref table caches))
-;;          (all-rich (oref caches rich-morph-sequence-cache))
-;;          (stats (oref caches statistics-cache))
-;;          (representable-map (make-hash-table :test 'eq))
-;;          (all-rich-sorted (abv-morph-sequences-sort all-rich stats)))
-
-;;     (when status-symbol
-;;       (setf (slot-value status-symbol 'target-count) (length all-rich-sorted))
-;;       (setf (slot-value status-symbol 'current-type) "distilling"))
-
-;;     ;; 1. Partition sequences into representable and non-representable.
-;;     (dolist (rseq all-rich)
-;;       (when (cl-every (lambda (morph)
-;;                         (abv-typed-layout-morph-typing morph layout lang))
-;;                       (abv-rich-morph-sequence-morph-sequence rseq))
-;;         (puthash rseq t representable-map)))
-
-;;     ;; 2. Process all sequences in a single, globally sorted pass.
-;;     (dolist (rseq all-rich-sorted)
-;;       (let* ((seq (abv-rich-morph-sequence-morph-sequence rseq))
-;;              (len (length seq))
-;;              (representable-p (gethash rseq representable-map))
-;;              (final-candidate nil))
-
-;;         (catch 'found-distillate
-;;           (let* ((comp (abv-rich-morph-sequence-composite-string rseq))
-;;                  (sym (and (stringp comp)
-;;                            (intern-soft comp (oref table obarray))))
-;;                  (choice (abv-language-table-distillation-choice-sequence
-;;                           seq table))
-;;                  (words (abv-language-table-sequence-words-layout rseq table))
-;;                  (is-multi-word (> (length words) 1)))
-
-;;             (if (not is-multi-word)
-;;                 ;; SINGLE-WORD LOGIC
-;;                 (let* ((word-desc (car words))
-;;                        (co-atoms (daselt-abv--word-co-atoms table word-desc))
-;;                        (rooty-co-atoms
-;;                         (cl-remove-if-not
-;;                          (lambda (rv)
-;;                            (cl-some (lambda (m) (eq (cdr m) 'root))
-;;                                     (abv-plain-value rv)))
-;;                          co-atoms)))
-;;                   (dolist (co (if rooty-co-atoms rooty-co-atoms co-atoms))
-;;                     (dolist (cand (daselt-abv--co-atom-word-candidates word-desc co))
-;;                       (let* ((cand-str (abv-typed-layout-morph-sequence-string cand layout lang))
-;;                              (seq-unique (abv-distillate-sequence-unique-p cand table))
-;;                              (str-unique (abv-distillate-string-unique-p cand-str table))
-;;                              (is-free (and seq-unique (or str-unique (not representable-p)))))
-;;                         (when is-free
-;;                           (setq final-candidate cand)
-;;                           (throw 'found-distillate t))))))
-;;               ;; MULTI-WORD LOGIC
-;;               (let* ((sorted-words (and sym (abv-language-table-symbol-sort-words sym table)))
-;;                      (word-order-idx (mapcar (lambda (wc)
-;;                                                (cl-position wc (mapcar (lambda (w) (plist-get w :word-cell)) words)
-;;                                                             :test #'equal))
-;;                                              sorted-words))
-;;                      (variants (list seq)))
-;;                 (dolist (widx word-order-idx)
-;;                   (let ((word-desc (nth widx words))
-;;                         (next-variants '()))
-;;                     (dolist (v variants)
-;;                       (let* ((co-atoms (daselt-abv--word-co-atoms table word-desc))
-;;                              (rooty-co-atoms
-;;                               (cl-remove-if-not (lambda (rv)
-;;                                                   (cl-some (lambda (m) (eq (cdr m) 'root))
-;;                                                            (abv-plain-value rv)))
-;;                                                 co-atoms)))
-;;                         (push v next-variants) ; Keep the original
-;;                         (dolist (co (if rooty-co-atoms rooty-co-atoms co-atoms))
-;;                           (dolist (word-cand (daselt-abv--co-atom-word-candidates word-desc co))
-;;                             (let* ((full-cand (daselt-abv--apply-word-variant v word-desc word-cand))
-;;                                    (cand-str (abv-typed-layout-morph-sequence-string full-cand layout lang))
-;;                                    (seq-unique (abv-distillate-sequence-unique-p full-cand table))
-;;                                    (str-unique (abv-distillate-string-unique-p cand-str table))
-;;                                    (is-free (and seq-unique (or str-unique (not representable-p)))))
-;;                               (push full-cand next-variants)
-;;                               (when is-free
-;;                                 (setq final-candidate full-cand)
-;;                                 (throw 'found-distillate t)))))))
-;;                     (setq variants (delete-dups next-variants))))))))
-
-;;         ;; 3. Reconstruct positions and register the distillate.
-;;         (let ((positions
-;;                (if final-candidate
-;;                    (let ((search seq) (pos '()))
-;;                      (dolist (m (reverse final-candidate))
-;;                        (let ((idx (cl-position m search :test #'equal :from-end t)))
-;;                          (when idx
-;;                            (push idx pos)
-;;                            (setq search (cl-subseq search 0 idx)))))
-;;                      (sort pos #'<))
-;;                  ;; Fallback to identity
-;;                  (number-sequence 0 (1- len)))))
-;;           (abv-language-table-register-distillate
-;;            table seq positions layout representable-p)))
-;;       (when status-symbol
-;;         (cl-incf (slot-value status-symbol 'current-count))))
-;;     (message "Daselt distillation complete for table %s." (oref table name))
-;;     table)
 
 (cl-defun daselt-abv--exit-if-suitable (full-cand+pos table layout &key rep? max?
                                                       )
@@ -2257,8 +2153,7 @@ If RESET, reset the given RSEQS but don't clear out the previous distillate."
 
 (cl-defmethod abv-distill ((table abv-language-table) (layout daselt-abv-layout)
                            &key (sync t) re-distill (beginning-only t) (directed-only t) rseqs (initial-level t) no-cache-refresh reset)
-                              "Daselt-specific distillation algorithm using
-                  multi-word variation.
+  "Daselt-specific distillation algorithm using multi-word variation.
 
 This method implements the oplax distillation strategy. It processes all
 sequences in a stable, length-sorted order.
@@ -2272,27 +2167,27 @@ Representable sequences must yield unique distillate strings, while
 non-representable ones do not, though uniqueness is still preferred.
 
 When SYNC is nil, this operation runs in the background."
-                              (if sync
-                                                              (daselt-abv--distill-helper table layout :rseqs rseqs :re-distill re-distill :beginning-only beginning-only :directed-only directed-only :initial-level initial-level :no-cache-refresh no-cache-refresh :reset reset)
-                                (let* ((lang (oref table language))
+  (if sync
+      (daselt-abv--distill-helper table layout :rseqs rseqs :re-distill re-distill :beginning-only beginning-only :directed-only directed-only :initial-level initial-level :no-cache-refresh no-cache-refresh :reset reset)
+    (let* ((lang (oref table language))
            (lname (and lang (oref lang name)))
            (status-symbol (intern (format "abv-progress-distill-%s-%s-%s"
                                           (oref table name)
                                           (oref layout name)
                                           lname))))
       (eval `(progn
-                                           (defvar ,status-symbol nil
-                                             ,(format "Progress status for distilling table %s with layout %s for language %s."
+               (defvar ,status-symbol nil
+                 ,(format "Progress status for distilling table %s with layout %s for language %s."
                           (oref table name)
                           (oref layout name)
                           lname))
-                                           (abv-run-in-background
-                                                                           ,status-symbol
-                                             (daselt-abv--distill-helper ,table ,layout :status-symbol ,status-symbol :beginning-only ,beginning-only :directed-only ,directed-only :reset ,reset)))))))
+               (abv-run-in-background
+                   ,status-symbol
+                 (daselt-abv--distill-helper ,table ,layout :status-symbol ,status-symbol :beginning-only ,beginning-only :directed-only ,directed-only :reset ,reset)))))))
 
 (defun my-one-hot (dim idx)
-    "Return a list of length DIM with t at IDX and nil elsewhere."
-    (cl-loop for k below dim collect (and (= k idx) t)))
+      "Return a list of length DIM with t at IDX and nil elsewhere."
+      (cl-loop for k below dim collect (and (= k idx) t)))
 
 (defun daselt-abv--make-search-rings (len &optional dim)
   "Return the rings for sequences of length LEN over DIM positions (default 3)."
@@ -2486,13 +2381,14 @@ nil for other layers."
   "Decode tense from column COL.
 
 Columns -5,-4 encode far/near-past; -2 encodes past; -1,0,1 encode present; 2
-encodes future; 4,5 encode near/far-future. Other columns return nil."
-  (cond ((= col -2) 'past)
+encodes future; -3 past-participle, 3 gerund and 4 infinitive. Other columns
+return nil."
+  (cond ((= col -3) 'past-participle)
+        ((= col -2) 'past)
         ((memq col '(-1 0 1)) 'present)
         ((= col 2) 'future)
-        ;; Left side broadly past-like, right side future-like.
-        ((< col -2) 'past)
-        ((> col 2) 'future)))
+        ((= col 3) 'gerund)
+        ((= col 4) 'infinitive)))
 
 (defun daselt-abv--person-from-row (row)
   "Decode grammatical person from row ROW.
@@ -2574,9 +2470,9 @@ Returns a plist with :mood, :aspect, and :voice."
 
 DATA is a string of one or two characters from the syntax separator. The first
 character encodes tense, person, number, and negate via its position on the
-layout: - Column encodes tense: -2=past, -1/0/1=present, 2=future, columns <-2
-are past-like, >2 are future-like. - Row encodes person: -1=1st, 0=3rd, 1=2nd. -
-Layer pair encodes negate: (1,2)=nil, (5,6)=t. - Lower layer in pair is
+layout: - Column encodes tense: -2=past, -1/0/1=present, 2=future, ; -3
+past-participle, 3 gerund and 4 infinitive. - Row encodes person: -1=1st, 0=3rd,
+1=2nd. - Layer pair encodes negate: (1,2)=nil, (5,6)=t. - Lower layer in pair is
 singular, upper is plural.
 
 The optional second character encodes mood, aspect, and voice: - Column with
@@ -2631,8 +2527,9 @@ DATA is a string of one character. Its row encodes degree of comparison:
                   (daselt-abv--coord-row coord))))))
 
 (cl-defmethod abv-layout-inflection-info ((layout daselt-abv-layout)
-                                          (_type (eql 'pronoun)) data)
-  "Return pronoun inflection info from DATA on a Daselt layout.
+                         (_type (eql 'pronoun)) data)
+                                  "Return pronoun inflection info from DATA on a
+                            Daselt layout.
 
 DATA is a string of one or two characters. The first character encodes person
 and number: - Row encodes person: -1=1st, 0=3rd, 1=2nd. - Layer pair determines
@@ -2641,7 +2538,7 @@ number: lower=singular, upper=plural.
 The optional second character encodes gender and case: - Column encodes gender:
 -2=masculine, -1=feminine, 0=neuter. - Row encodes case: -1=nominative,
 0=objective, 1=possessive."
-  (let* ((chars (string-to-list (or data "")))
+                                  (let* ((chars (string-to-list (or data "")))
          (coord1 (and chars (daselt-abv--char-coord layout (car chars))))
          (coord2 (and (cdr chars)
                       (daselt-abv--char-coord layout (cadr chars))))
@@ -2660,12 +2557,13 @@ The optional second character encodes gender and case: - Column encodes gender:
     (append info1 info2)))
 
 (cl-defmethod abv-layout-inflection-info ((layout daselt-abv-layout)
-                                          (_type (eql 'determiner)) data)
-  "Return determiner inflection info from DATA on a Daselt layout.
+                                         (_type (eql 'determiner)) data)
+                                  "Return determiner inflection info from DATA
+                  on a Daselt layout.
 
 DATA is a string of one character. Its layer pair determines number: lower
 layer=singular, upper=plural."
-  (let* ((chars (string-to-list (or data "")))
+                                  (let* ((chars (string-to-list (or data "")))
          (coord (and chars (daselt-abv--char-coord layout (car chars)))))
     (when coord
       `(:number ,(daselt-abv--number-from-layer

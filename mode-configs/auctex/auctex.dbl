@@ -85,6 +85,7 @@
 ;;;;;;;; M-C-4--1
  (("M-C-" . (4 -1 -4)) . #'reftex-label)
  (("M-C-" . (4 -1 -3)) . #'er/mark-LaTeX-inside-environment)
+ (("M-C-" . (4 -1 -2)) . #'LaTeX-fill-region)
  (("M-C-" . (4 -1 4)) . #'reftex-goto-label)
 
 ;;;;;;;; M-C-4-0
@@ -96,6 +97,8 @@
 ;;;;;;;; s-4--1
  (("s-" . (4 -1 -4)) . #'daselt-reftex-relabel)
  (("s-" . (4 -1 -3)) . #'daselt-latex-delete-environment)
+ (("s-" . (4 -1 -2)) . #'LaTeX-fill-environment)
+ (("s-" . (4 -1 2)) . #'LaTeX-fill-section)
  (("s-" . (4 -1 4)) . #'daselt-latex-fold-all-environments)
 
 ;;;;;;;; s-4-1
@@ -105,7 +108,12 @@
 ;;;;;;; s-7
 ;;;;;;;; s-7-1
  (("s-" . (7 1 -2)) . #'daselt-latex-refresh-environment-previews)
- (("s-" . (7 1 2)) . #'daselt-latex-refresh-section-previews))
+ (("s-" . (7 1 2)) . #'daselt-latex-refresh-section-previews)
+
+;;;;;; s-C-
+;;;;;;; s-C-4
+;;;;;;;; s-C-4--1
+ (("s-C-" . (4 -1 2)) . #'LaTeX-fill-buffer))
 
 ;;;; reftex-toc-mode
 ;;;; reftex-toc
