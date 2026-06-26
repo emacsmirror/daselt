@@ -2465,7 +2465,7 @@ Returns a plist with :mood, :aspect, and :voice."
             :voice ,(daselt-abv--voice-from-layer layer))))
 
 (cl-defmethod abv-layout-inflection-info ((layout daselt-abv-layout)
-                                          (_type (eql 'verb)) data)
+                                          (_type (eql 'verb)) data &optional _language)
   "Return verb inflection info from DATA on a Daselt layout.
 
 DATA is a string of one or two characters from the syntax separator. The first
@@ -2488,7 +2488,7 @@ Layer 2 encodes passive voice, all others active."
     (append info1 info2)))
 
 (cl-defmethod abv-layout-inflection-info ((layout daselt-abv-layout)
-                                          (_type (eql 'noun)) data)
+                                          (_type (eql 'noun)) data &optional _language)
   "Return noun inflection info from DATA on a Daselt layout.
 
 DATA is a string of one character. Its position encodes: - Layer pair determines
@@ -2503,7 +2503,7 @@ number: lower layer=singular, upper=plural. - Row determines case: -1=common,
                         (daselt-abv--coord-row coord))))))
 
 (cl-defmethod abv-layout-inflection-info ((layout daselt-abv-layout)
-                                          (_type (eql 'adjective)) data)
+                                          (_type (eql 'adjective)) data &optional _language)
   "Return adjective inflection info from DATA on a Daselt layout.
 
 DATA is a string of one character. Its row encodes degree of comparison:
@@ -2515,7 +2515,7 @@ DATA is a string of one character. Its row encodes degree of comparison:
                   (daselt-abv--coord-row coord))))))
 
 (cl-defmethod abv-layout-inflection-info ((layout daselt-abv-layout)
-                                          (_type (eql 'adverb)) data)
+                                          (_type (eql 'adverb)) data &optional _language)
   "Return adverb inflection info from DATA on a Daselt layout.
 
 DATA is a string of one character. Its row encodes degree of comparison:
@@ -2527,9 +2527,8 @@ DATA is a string of one character. Its row encodes degree of comparison:
                   (daselt-abv--coord-row coord))))))
 
 (cl-defmethod abv-layout-inflection-info ((layout daselt-abv-layout)
-                         (_type (eql 'pronoun)) data)
-                                  "Return pronoun inflection info from DATA on a
-                            Daselt layout.
+                                          (_type (eql 'pronoun)) data &optional _language)
+  "Return pronoun inflection info from DATA on a Daselt layout.
 
 DATA is a string of one or two characters. The first character encodes person
 and number: - Row encodes person: -1=1st, 0=3rd, 1=2nd. - Layer pair determines
@@ -2538,7 +2537,7 @@ number: lower=singular, upper=plural.
 The optional second character encodes gender and case: - Column encodes gender:
 -2=masculine, -1=feminine, 0=neuter. - Row encodes case: -1=nominative,
 0=objective, 1=possessive."
-                                  (let* ((chars (string-to-list (or data "")))
+  (let* ((chars (string-to-list (or data "")))
          (coord1 (and chars (daselt-abv--char-coord layout (car chars))))
          (coord2 (and (cdr chars)
                       (daselt-abv--char-coord layout (cadr chars))))
@@ -2557,16 +2556,49 @@ The optional second character encodes gender and case: - Column encodes gender:
     (append info1 info2)))
 
 (cl-defmethod abv-layout-inflection-info ((layout daselt-abv-layout)
-                                         (_type (eql 'determiner)) data)
-                                  "Return determiner inflection info from DATA
-                  on a Daselt layout.
+                                          (_type (eql 'determiner)) data &optional _language)
+  "Return determiner inflection info from DATA on a Daselt layout.
 
 DATA is a string of one character. Its layer pair determines number: lower
 layer=singular, upper=plural."
-                                  (let* ((chars (string-to-list (or data "")))
+  (let* ((chars (string-to-list (or data "")))
          (coord (and chars (daselt-abv--char-coord layout (car chars)))))
     (when coord
       `(:number ,(daselt-abv--number-from-layer
                   (daselt-abv--coord-layer coord))))))
+
+;;;; Word-type mapping from single-character strings
+(defun daselt-abv--word-type-from-coord (coord)
+  "Decode word type from Daselt coordinate COORD.
+
+Row encodes the primary type: - Row -1 -> noun - Row 0 -> verb - Row 1 ->
+adjective
+
+Column modifier (when |col| > 1): - Col -2 -> adverb - Col 2 -> pronoun
+
+Default (row-only, col in {-1,0,1}): row determines type."
+  (let* ((row (daselt-abv--coord-row coord))
+         (col (daselt-abv--coord-col coord)))
+    (cond
+     ;; Column overrides for less common types
+     ((= col -2) 'adverb)
+     ((= col 2) 'pronoun)
+     ;; Row-based primary types
+     ((= row -1) 'noun)
+     ((= row 0) 'verb)
+     ((= row 1) 'adjective)
+     (t nil))))
+
+(cl-defmethod abv-layout-word-type-from-string ((layout daselt-abv-layout)
+                                                  string &optional _language)
+    "Decode word type from STRING on a Daselt layout.
+
+STRING is one character. Its position determines the word type."
+    (let* ((chars (string-to-list (or string ""))))
+    (when chars
+      (let ((coord (daselt-abv--char-coord layout (car chars))))
+        (when coord
+          (daselt-abv--word-type-from-coord coord))))))
+
 (provide 'daselt-abv)
 ;;; daselt-abv.del ends here
