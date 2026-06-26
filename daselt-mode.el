@@ -39,6 +39,8 @@
 (require 'daselt-dfk)
 (require 'daselt-bind)
 (require 'daselt-dirs)
+(require 'daselt-eieio)
+(require 'daselt-cache)
 (require 'cl-lib)
 (require 'org-table)
 
@@ -478,6 +480,17 @@ resetting the keyboard layout as well."
         ;; Just to be sure that `daselt-emacs-dir' is set (if possible).
         (require 'daselt)
 
+        ;; Try to load the cache first.
+        (when daselt-cache-enabled
+          (daselt-cache-load)
+          (if (daselt-cache-valid-p)
+              (progn
+                (daselt-cache-apply)
+                (when daselt-cache-verbose
+                  (message "Daselt cache is valid; skipping full generation.")))
+            (when daselt-cache-verbose
+              (message "Daselt cache is invalid or missing; doing full generation."))))
+
         ;; Set `daselt-dirs-pkg-configs-directory' to `daselt-mode-pkg-configs-directory' while `daselt-mode' is on.
         (unless (daselt-mode--pkg-configs-directory-test daselt-dirs-pkg-configs-directory)
           (daselt-mode--find-pkg-configs-directory)
@@ -625,10 +638,23 @@ resetting the keyboard layout as well."
                      (setq daselt-global-map-backup global-map))
                    (setq global-map daselt-mode-map)))
 
-        (if daselt-mode-show-tutorial (daselt-mode-generate-tutorial t)))
+        (if daselt-mode-show-tutorial (daselt-mode-generate-tutorial t))
+
+        ;; Save the configuration to cache.
+        (when daselt-cache-enabled
+          (daselt-cache-setup-watchers)
+          (daselt-cache-save)))
 
     ;; Remove all eval forms that have been set by `daselt-mode'.
     (daselt-bind--remove-from-after-load-alist)
+
+    ;; Remove cache watchers.
+    (when daselt-cache-enabled
+      (daselt-cache-remove-watchers))
+
+    ;; Save the cache before tearing down.
+    (when daselt-cache-enabled
+      (daselt-cache-save))
 
     ;; Similarly remove hooks.
     (daselt-dirs-remove-hooks)

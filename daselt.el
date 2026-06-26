@@ -86,11 +86,13 @@
 
 
 (require 'daselt-base)
+(require 'daselt-eieio)
 (require 'daselt-coords)
 (require 'daselt-xkb)
 (require 'daselt-dfk)
 (require 'daselt-bind)
 (require 'daselt-dirs)
+(require 'daselt-cache)
 (require 'daselt-mode)
 
 

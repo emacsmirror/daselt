@@ -1,0 +1,10 @@
+;; Eldev configuration file for Daselt
+;; Needed for testing the EIEIO rewrite
+
+;; Set package-local-naming so we can use our own naming conventions
+(setq eldev-project-name "daselt")
+
+;; We depend on Emacs 30.1+
+(eldev-use-package-archive 'gnu)
+
+;; Don't auto-load; tests will require features as needed
