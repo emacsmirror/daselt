@@ -125,6 +125,7 @@
 (require 'table)
 (require 'org-compat)
 (require 'daselt-base)
+(require 'daselt-eieio)
 
 (declare-function org-table-align "org-table" nil)
 (declare-function daselt-bind-p "daselt-bind" (obj))
@@ -456,11 +457,14 @@ Remove the layer coordinate from each coordinate list."
 (defun daselt-coords-p (list)
   "Return t if LIST is a valid daselt-coords coordinate list.
 
-This means it consists entirely of numbers."
+This means it consists entirely of numbers, or it is a
+`daselt-coords' EIEIO object."
   (declare (ftype (function (list) boolean))
            (pure t))
-  (and (proper-list-p list)
-       (daselt-base-forall-p list #'numberp)))
+  (or (and (eieio-object-p list)
+           (object-of-class-p list 'daselt-coords))
+      (and (proper-list-p list)
+           (daselt-base-forall-p list #'numberp))))
 
 ;;;;;; Boundaries
 (defun daselt-coords-boundaries (coordslist)
