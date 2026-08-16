@@ -1,0 +1,135 @@
+;;; djvu.deio --- EIEIO bindlist object  -*- lexical-binding: t; -*-
+;; Generated from /home/alex/proj/d-ext/d-emacs-eieio/mode-configs/djvu/djvu.dbl by convert-configs-to-eieio.el.
+
+(daselt-persistent-bindlist :form
+			    (djvu-read-mode-map
+			     ((1 -1 -3) function djvu-mark-line-beg)
+			     ((1 -1 -2) function djvu-history-backward)
+			     ((1 -1 2) function djvu-history-forward)
+			     ((1 0 -4) function djvu-prev-page)
+			     ((1 0 -3) function djvu-prev-line)
+			     ((1 0 -2) function image-backward-hscroll)
+			     ((1 0 -1) function djvu-re-search-forward)
+			     ((1 0 1) function
+			      djvu-re-search-forward-continue)
+			     ((1 0 2) function image-forward-hscroll)
+			     ((1 0 3) function djvu-next-line)
+			     ((1 0 4) function djvu-next-page)
+			     ((1 1 -3) function djvu-rect-region)
+			     ((1 1 -2) function djvu-image-toggle)
+			     ((1 1 2) function djvu-himark)
+			     ((1 1 4) function djvu-switch-text)
+			     ((2 -1 -4) function djvu-revert-buffer)
+			     ((2 -1 -2) function djvu-bookmark)
+			     ((2 -1 2) function djvu-save-bookmarks)
+			     ((2 -1 4) function
+			      djvu-reformat-bookmarks)
+			     ((2 0 -5) function djvu-find-file)
+			     ((2 0 -4) function djvu-switch-outline)
+			     ((2 0 -2) function djvu-goto-page)
+			     ((2 0 2) function djvu-view)
+			     ((2 0 4) function djvu-switch-bookmarks)
+			     ((2 0 5) function djvu-save)
+			     ((2 1 -3) function djvu-rect-region-url)
+			     ((2 1 3) function djvu-resolve-all-urls)
+			     ((2 1 4) function djvu-switch-annot)
+			     ((3 -1 -2) function djvu-edit-word)
+			     ((3 -1 2) function djvu-split-word)
+			     ((3 -1 3) function djvu-merge-words)
+			     ((3 -1 4) function djvu-merge-lines)
+			     ((3 0 -4) function djvu-text-script)
+			     ((3 0 4) function djvu-process-script)
+			     ((3 1 -4) function djvu-annot-script)
+			     ((4 -1 -4) function djvu-delete-page)
+			     ((4 -1 4) function djvu-switch-shared)
+			     ((4 0 -4) function djvu-kill-doc)
+			     ((4 0 4) function djvu-quit-window)
+			     ((4 1 -4) function djvu-update-color)
+			     ((4 1 4) function djvu-update-url)
+			     ((7 0 -4) function djvu-dpi)
+			     ((7 0 4) function djvu-save-text))
+			    :source-file
+			    "/home/alex/proj/d-ext/d-emacs-eieio/mode-configs/djvu/djvu.dbl")
+
+(daselt-persistent-bindlist :form
+			    (djvu-outline-mode-map
+			     ((1 -1 -4) function djvu-next-page)
+			     ((1 -1 4) function djvu-prev-page)
+			     ((1 0 -4) function scroll-down-command)
+			     ((1 0 -3) function previous-line)
+			     ((1 0 3) function next-line)
+			     ((1 0 4) function scroll-up-command)
+			     ((1 1 4) function djvu-switch-text)
+			     ((2 -1 -4) function djvu-revert-buffer)
+			     ((2 0 -4) function djvu-switch-read)
+			     ((2 0 -2) function djvu-goto-page)
+			     ((2 0 2) function djvu-view-page)
+			     ((2 0 4) function djvu-switch-bookmarks)
+			     ((2 0 5) function djvu-save)
+			     ((2 1 4) function djvu-switch-annot)
+			     ((4 -1 4) function djvu-switch-shared)
+			     ((4 0 -4) function djvu-kill-doc)
+			     ((4 0 4) function djvu-quit-window))
+			    :source-file
+			    "/home/alex/proj/d-ext/d-emacs-eieio/mode-configs/djvu/djvu.dbl")
+
+(daselt-persistent-bindlist :form
+			    (djvu-image-mode-map
+			     (("C-" 4 -1 -4) function
+			      djvu-image-zoom-out)
+			     (("C-" 4 -1 4) function
+			      djvu-image-zoom-in)
+			     (("C-" 4 0 -4) function
+			      djvu-image-scroll-down)
+			     (("C-" 4 0 -3) function
+			      djvu-image-previous-line)
+			     (("C-" 4 0 -2) function
+			      image-backward-hscroll)
+			     (("C-" 4 0 2) function
+			      image-forward-hscroll)
+			     (("C-" 4 0 3) function
+			      djvu-image-next-line)
+			     (("C-" 4 0 4) function
+			      djvu-image-scroll-up)
+			     (("C-" 7 0 4) function djvu-rotate))
+			    :source-file
+			    "/home/alex/proj/d-ext/d-emacs-eieio/mode-configs/djvu/djvu.dbl")
+
+(daselt-persistent-bindlist :form
+			    (djvu-script-mode-map
+			     (("C-" 4 -1 -4) function djvu-next-page)
+			     (("C-" 4 -1 4) function djvu-prev-page)
+			     (("C-" 4 0 -5) function djvu-save)
+			     (("C-" 4 0 -4) function
+			      djvu-switch-outline)
+			     (("C-" 4 0 -2) function djvu-goto-page)
+			     (("C-" 4 0 2) function djvu-view)
+			     (("C-" 4 0 4) function
+			      djvu-switch-bookmarks)
+			     (("C-" 4 0 5) function djvu-revert-buffer)
+			     (("C-" 4 1 -4) function djvu-kill-doc)
+			     (("C-" 4 1 4) function djvu-quit-window)
+			     (("C-" 5 -1 -4) function djvu-switch-read)
+			     (("C-" 5 -1 -3) function
+			      djvu-split-word-internal)
+			     (("C-" 5 -1 2) function
+			      djvu-merge-lines-internal)
+			     (("C-" 5 -1 3) function
+			      djvu-merge-words-internal)
+			     (("C-" 5 -1 4) function djvu-switch-text)
+			     (("C-" 5 0 -3) function
+			      djvu-resize-internal)
+			     (("C-" 5 0 -2) function
+			      djvu-remove-linebreaks-internal)
+			     (("C-" 5 0 2) function
+			      djvu-merge-mapareas)
+			     (("C-" 5 1 -3) function
+			      djvu-update-color-internal)
+			     (("C-" 5 1 2) function
+			      djvu-update-url-internal)
+			     (("C-" 5 1 3) function djvu-switch-annot)
+			     (("C-" 5 1 4) function djvu-switch-shared))
+			    :source-file
+			    "/home/alex/proj/d-ext/d-emacs-eieio/mode-configs/djvu/djvu.dbl")
+
+;;; djvu.deio ends here

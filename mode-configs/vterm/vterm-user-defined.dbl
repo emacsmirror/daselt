@@ -1,0 +1,29 @@
+;;;; vterm-mode-map
+(
+;;;;; Coordinates
+;;;;;; M-
+;;;;;;; M-4
+;;;;;;;; M-4--1
+ (("M-" . (4 -1 2)) . #'alias-edit-add)
+
+;;;;;;;; M-4-0
+ (("M-" . (4 0 -3)) . #'alias-edit-look-up-alias)
+ (("M-" . (4 0 -2)) . #'daselt-vterm-add-alias-expansion)
+ (("M-" . (4 0 2)) . #'daselt-vterm-add-alias)
+ (("M-" . (4 0 3)) . #'alias-edit-look-up-expansion))
+
+;;;; vterm-copy-mode-map
+(vterm-copy-mode-map
+;;;;; Coordinates
+;;;;;; C-
+;;;;;;; C-4
+;;;;;;;; C-4--1
+ (("C-" . (4 -1 2)) . #'alias-edit-add)
+
+;;;;;; M-
+;;;;;;; M-4
+;;;;;;;; M-4-0
+ (("M-" . (4 0 -3)) . #'alias-edit-look-up-alias)
+ (("M-" . (4 0 -2)) . #'daselt-vterm-add-alias-expansion)
+ (("M-" . (4 0 2)) . #'daselt-vterm-add-alias)
+ (("M-" . (4 0 3)) . #'alias-edit-look-up-expansion))

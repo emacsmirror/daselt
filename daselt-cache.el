@@ -1,9 +1,9 @@
-;;; daselt-cache.el --- Caching for Daselt configuration -*- lexical-binding: t; -*-
+;;; daselt-cache.el --- Hook-based caching for Daselt configuration -*- lexical-binding: t; -*-
 
 ;; Copyright (C) 2025  Alexander Prähauser
 
 ;; Author: Alexander Prähauser <ahprae@protonmail.com>
-;; Version: 1.0
+;; Version: 2.0
 ;; Keywords: tools
 ;; URL: https://gitlab.com/nameiwillforget/d-emacs/
 
@@ -24,65 +24,39 @@
 
 ;;; Commentary:
 
-;; This file provides caching for the Daselt configuration.
-;; When `daselt-mode' is enabled, the cache is loaded so that
-;; the layout generation and configuration can be skipped if nothing
-;; has changed.  When the configuration changes (e.g. the user picks
-;; a different layout), the cache is updated.
-
-;; The cache is stored as a Lisp file in
-;; `daselt-cache-file' (default: `daselt-cache.el' in the
-;; `daselt-emacs-dir').  It contains a serialized `daselt-config'
-;; object plus the generated layout data.
-
-;; Usage:
-;; - `daselt-cache-save' — Save the current configuration to cache.
-;; - `daselt-cache-load' — Load the cached configuration.
-;; - `daselt-cache-valid-p' — Check if the cache is valid (fresh and
-;;   matching the current source files).
-;; - `daselt-cache-invalidate' — Invalidate the cache.
+;; This file provides hook-based caching for the Daselt configuration.
+;;
+;; Instead of hashing all files (which is fragile due to autosaves, etc.),
+;; this uses Emacs' file-save hooks to incrementally update the cache.
+;;
+;; How it works:
+;; 1. When a config file in mode-configs is saved, its contents are cached
+;; 2. When daselt-mode starts, it loads cached contents instead of reading files
+;; 3. The cache contains the raw contents + file metadata (modtime, size)
+;; 4. Cache invalidation happens per-file based on actual file changes
 
 ;;; Code:
 
-(require 'eieio)
-(require 'eieio-base)
-(require 'daselt-eieio)
 (require 'daselt-base)
+(require 'daselt-eieio)
+(require 'cl-lib)
 
-;; Forward-declare variables we need from other modules
-(defvar daselt-emacs-dir nil
-  "Directory where Daselt's Emacs component is installed.")
-(defvar daselt-xkb-layout nil)
-(defvar daselt-xkb-file)
-(defvar daselt-dfk-keyboard-layout-type nil
-  "Keyboard layout type: \"ansi\" or \"iso\".")
-(defvar daselt-dfk-outside-mods nil
-  "Whether modifiers are placed outside the key layout.")
-(defvar daselt-bind-translate-keys t
-  "Whether key translations are active.")
-(defvar daselt-bind-key-translations-alist nil
-  "Key translation alist.")
-(defvar daselt-bind-boundaries nil
-  "Layout boundaries for drawing.")
-(defvar daselt-dfk-layout nil
-  "Symbol holding the dfk layout.")
-(defvar daselt-dirs-pkg-configs-directory nil
-  "Directory for package configuration files.")
+;;;; Forward declarations
+
+(defvar daselt-emacs-dir nil)
+(defvar daselt-dirs-pkg-configs-directory nil)
 
 ;;;; Customs
 
 (defgroup daselt-cache
   nil
-  "Caching options for Daselt."
+  "Caching options for Daselt (v2)."
   :group 'daselt
   :prefix "daselt-cache-")
 
 (defcustom daselt-cache-enabled
   t
-  "If non-nil, cache the Daselt configuration between sessions.
-
-When `daselt-mode' is enabled, it will try to load the cache
-first, falling back to full generation if the cache is invalid."
+  "If non-nil, cache the Daselt configuration between sessions."
   :type 'boolean
   :group 'daselt-cache)
 
@@ -90,7 +64,7 @@ first, falling back to full generation if the cache is invalid."
   nil
   "File where the Daselt cache is stored.
 
-If nil, defaults to `daselt-cache.el' in `daselt-emacs-dir'."
+If nil, defaults to `cache.el' in `daselt-emacs-dir'."
   :type '(choice file (const :tag "Use default location" nil))
   :group 'daselt-cache)
 
@@ -100,115 +74,110 @@ If nil, defaults to `daselt-cache.el' in `daselt-emacs-dir'."
   :type 'boolean
   :group 'daselt-cache)
 
+(defcustom daselt-cache-on-save
+  t
+  "If non-nil, update cache when config files are saved."
+  :type 'boolean
+  :group 'daselt-cache)
+
 ;;;; Internal variables
 
 (defvar daselt-cache--data nil
   "The currently loaded cache data, or nil if not loaded.")
 
-(defvar daselt-cache--source-hash nil
-  "Hash of source files at cache time, for validity checking.")
+(defvar daselt-cache--hooks-installed nil
+  "Whether cache update hooks are installed.")
 
-;;;; Functions
+;;;; File metadata tracking
+
+(defun daselt-cache--file-metadata (filepath)
+  "Get metadata for FILEPATH.
+Returns (modtime . size)."
+  (when (and filepath (file-exists-p filepath))
+    (cons (file-attribute-modification-time (file-attributes filepath))
+          (file-attribute-size (file-attributes filepath)))))
+
+(defun daselt-cache--metadata-unchanged-p (filepath metadata)
+  "Check if FILEPATH metadata matches cached METADATA.
+Returns t if unchanged, nil otherwise."
+  (let ((current-meta (daselt-cache--file-metadata filepath)))
+    (and current-meta metadata
+         (equal (car current-meta) (car metadata))
+         (equal (cdr current-meta) (cdr metadata)))))
+
+;;;; Cache file path
 
 (defun daselt-cache--get-cache-file ()
   "Return the cache file path."
   (or daselt-cache-file
       (concat (file-name-as-directory
-               (or (when (boundp 'daselt-emacs-dir)
-                     (default-value 'daselt-emacs-dir))
-                   default-directory))
-              "daselt-cache.el")))
+               (if (boundp 'daselt-emacs-dir)
+                   (or daselt-emacs-dir default-directory)
+                 default-directory))
+              "cache.el")))
 
-(defun daselt-cache--compute-source-hash ()
-  "Compute a hash of the source files that affect the cache.
+;;;; Core cache operations
 
-This includes the xkb-file and the pkg-configs directory mtime."
-  (let ((files nil))
-    ;; xkb file
-    (when (boundp 'daselt-xkb-file)
-      (push daselt-xkb-file files))
-    ;; pkg-configs directory
-    (when (bound-and-true-p daselt-dirs-pkg-configs-directory)
-      (push daselt-dirs-pkg-configs-directory files))
-    ;; All .el files in the daselt directory
-    (let ((daselt-dir (or (bound-and-true-p daselt-emacs-dir)
-                          default-directory)))
-      (dolist (f (directory-files daselt-dir t "\\.el\\'"))
-        (push f files)))
-    ;; Compute a combined hash
-    (let ((hash (secure-hash 'md5 (mapconcat #'identity (sort files #'string<) "\n"))))
-      ;; Add file mtimes
-      (dolist (f files)
-        (when (file-exists-p f)
-          (setq hash (secure-hash 'md5 (concat hash (format "%s" (nth 5 (file-attributes f))))))))
-      hash)))
+(defun daselt-cache--initialize-data ()
+  "Initialize empty cache data structure as an alist.
+Return a freshly consed structure so callers may safely mutate its
+entries (e.g. with `setcdr') without aliasing other cache instances."
+  (list (cons 'config-files nil)
+        (cons 'metadata nil)
+        (cons 'timestamp (float-time (current-time)))))
 
-(defun daselt-cache--collect-config ()
-  "Collect the current Daselt configuration into a `daselt-config' object."
-  (let ((config (daselt-config
-                 :name "current"
-                 :xkb-layout (when (boundp 'daselt-xkb-layout) daselt-xkb-layout)
-                 :keyboard-layout-type (when (boundp 'daselt-dfk-keyboard-layout-type)
-                                         daselt-dfk-keyboard-layout-type)
-                 :outside-mods (when (boundp 'daselt-dfk-outside-mods)
-                                 daselt-dfk-outside-mods)
-                 :translate-keys (when (boundp 'daselt-bind-translate-keys)
-                                   daselt-bind-translate-keys)
-                 :key-translations (when (boundp 'daselt-bind-key-translations-alist)
-                                     daselt-bind-key-translations-alist)
-                 :boundaries (when (boundp 'daselt-bind-boundaries)
-                               daselt-bind-boundaries))))
-    ;; Collect saved bindlists (symbols ending in -bindlist)
-    (when (fboundp 'daselt-base-filter-obarray)
-      (let ((bindlist-symbs (daselt-base-filter-obarray
-                             (lambda (sym)
-                               (and (string-match-p "-bindlist\\'" (symbol-name sym))
-                                    (boundp sym))))))
-        (oset config bindlists
-              (mapcar (lambda (sym)
-                        (cons (symbol-name sym) (symbol-value sym)))
-                      bindlist-symbs))))
-    config))
-
-(defun daselt-cache--collect-layout-data ()
-  "Collect the generated layout data for caching."
-  (let ((data nil))
-    ;; Save the dfk layout if the variable holds a symbol with a value
-    (when (and (boundp 'daselt-dfk-layout)
-               (symbolp daselt-dfk-layout)
-               (boundp daselt-dfk-layout)
-               (symbol-value daselt-dfk-layout))
-      (push (cons 'dfk-layout (symbol-value daselt-dfk-layout)) data))
-    ;; Save xkb layouts
-    (when (boundp 'daselt-xkb-layouts)
-      (dolist (laysym daselt-xkb-layouts)
-        (when (and (boundp laysym) (symbol-value laysym))
-          (push (cons (symbol-name laysym) (symbol-value laysym)) data))))
-    data))
+(defun daselt-cache--update-file-entry (filepath contents)
+  "Update or add a cache entry for FILEPATH with CONTENTS."
+  (unless daselt-cache--data
+    (setq daselt-cache--data (daselt-cache--initialize-data)))
+  
+  (let* ((files-alist (alist-get 'config-files daselt-cache--data))
+         (metadata-alist (alist-get 'metadata daselt-cache--data))
+         (meta (daselt-cache--file-metadata filepath)))
+    
+    ;; Update or add file contents.  Keys are filepath strings, so compare
+    ;; with `equal' (not `eq').
+    (setq files-alist
+          (cl-remove-if (lambda (e) (equal (car e) filepath))
+                        (copy-alist files-alist)))
+    (push (cons filepath contents) files-alist)
+    
+    ;; Update or add metadata
+    (setq metadata-alist
+          (cl-remove-if (lambda (e) (equal (car e) filepath))
+                        (copy-alist metadata-alist)))
+    (push (cons filepath meta) metadata-alist)
+    
+    ;; Update cache data
+    (setcdr (assq 'config-files daselt-cache--data) files-alist)
+    (setcdr (assq 'metadata daselt-cache--data) metadata-alist)
+    (setcdr (assq 'timestamp daselt-cache--data)
+            (float-time (current-time)))))
 
 (defun daselt-cache-save ()
-  "Save the current Daselt configuration to the cache file."
+  "Save the current cache data to the cache file."
   (interactive)
   (let* ((cache-file (daselt-cache--get-cache-file))
-         (config (daselt-cache--collect-config))
-         (layout-data (daselt-cache--collect-layout-data))
-         (source-hash (daselt-cache--compute-source-hash))
          (print-level nil)
          (print-length nil))
     (with-temp-file cache-file
-      (insert ";; Daselt cache file — auto-generated, do not edit by hand.\n")
+      (insert ";; Daselt cache file v2 — auto-generated, do not edit by hand.\n")
       (insert ";; Created: " (format-time-string "%Y-%m-%d %H:%M:%S") "\n\n")
       (insert "(setq daselt-cache--data\n")
-      (insert (format "  (list (cons 'config %S)\n" config))
-      (insert (format "        (cons 'layout-data '%S)\n" layout-data))
-      (insert (format "        (cons 'source-hash %S)\n" source-hash))
-      (insert (format "        (cons 'timestamp %S)))\n" (float-time (current-time)))))
-    (setq daselt-cache--source-hash source-hash)
+      (insert "  '(\n")
+      (dolist (entry daselt-cache--data)
+        (let ((key (car entry))
+              (value (cdr entry)))
+          ;; Skip metadata - it will be recomputed on load
+          (unless (eq key 'metadata)
+            ;; Quote the key and value separately  
+            (insert (format "    (%s . %S)\n" key value)))))
+      (insert "    ))\n"))
     (when daselt-cache-verbose
       (message "Daselt cache saved to %s" cache-file))))
 
 (defun daselt-cache-load ()
-  "Load the cached Daselt configuration.
+  "Load the cached data from the cache file.
 
 Returns the cache data if successful, nil otherwise."
   (interactive)
@@ -218,107 +187,174 @@ Returns the cache data if successful, nil otherwise."
       (condition-case err
           (progn
             (load-file cache-file)
+            ;; Initialize metadata entry if it doesn't exist
+            (unless (assq 'metadata daselt-cache--data)
+              (push (cons 'metadata nil) daselt-cache--data))
             (when daselt-cache-verbose
               (message "Daselt cache loaded from %s" cache-file))
+            ;; Rebuild metadata from current files
+            (daselt-cache--rebuild-metadata)
             daselt-cache--data)
         (error
-         (when daselt-cache-verbose
-           (message "Daselt cache load failed: %s" (error-message-string err)))
+         (display-warning 'daselt-cache
+                          (format "Cache load failed: %s" (error-message-string err))
+                          :warning)
          nil)))))
 
-(defun daselt-cache-valid-p ()
-  "Return non-nil if the cache exists and is valid.
-
-A cache is valid if the source files haven't changed since the
-cache was written."
-  (let ((cache-file (daselt-cache--get-cache-file)))
-    (and daselt-cache-enabled
-         (file-exists-p cache-file)
-         daselt-cache--data
-         (let ((cached-hash (alist-get 'source-hash daselt-cache--data))
-               (current-hash (daselt-cache--compute-source-hash)))
-           (equal cached-hash current-hash)))))
-
-(defun daselt-cache-apply ()
-  "Apply the cached configuration to the current session.
-
-This restores the configuration values from the cache."
+(defun daselt-cache--rebuild-metadata ()
+  "Rebuild metadata for all cached files from the filesystem."
   (when daselt-cache--data
-    (let ((config (alist-get 'config daselt-cache--data)))
-      (when config
-        ;; Restore simple configuration values
-        (when (oref config xkb-layout)
-          (setq daselt-xkb-layout (oref config xkb-layout)))
-        (when (oref config keyboard-layout-type)
-          (setq daselt-dfk-keyboard-layout-type (oref config keyboard-layout-type)))
-        (when (oref config outside-mods)
-          (setq daselt-dfk-outside-mods (oref config outside-mods)))
-        (when (oref config translate-keys)
-          (setq daselt-bind-translate-keys (oref config translate-keys)))
-        (when (oref config key-translations)
-          (setq daselt-bind-key-translations-alist (oref config key-translations)))
-        (when (oref config boundaries)
-          (setq daselt-bind-boundaries (oref config boundaries)))
+    (let* ((files-alist (alist-get 'config-files daselt-cache--data))
+           (metadata-alist nil))
+      (dolist (file-entry files-alist)
+        (let ((filepath (car file-entry)))
+          (when (file-exists-p filepath)
+            (let ((meta (daselt-cache--file-metadata filepath)))
+              (push (cons filepath meta) metadata-alist)))))
+      (setcdr (assq 'metadata daselt-cache--data)
+              (nreverse metadata-alist)))))
 
-        ;; Restore bindlists
-        (dolist (bl-pair (oref config bindlists))
-          (let ((sym (intern (car bl-pair))))
-            (set sym (cdr bl-pair))))
+(defun daselt-cache-get-valid-files ()
+  "Return alist of (filepath . contents) for valid cached files.
 
-        ;; Restore layout data
-        (let ((layout-data (alist-get 'layout-data daselt-cache--data)))
-          (dolist (entry layout-data)
-            (cond
-             ;; dfk-layout is stored specially
-             ((eq (car entry) 'dfk-layout)
-              (when (boundp 'daselt-dfk-layout)
-                (set daselt-dfk-layout (cdr entry))))
-             ;; xkb layouts
-             ((stringp (car entry))
-              (set (intern (car entry)) (cdr entry)))))))
-      t)))
+Valid files are those whose metadata matches the current filesystem state."
+  (when daselt-cache--data
+    (let* ((files-alist (alist-get 'config-files daselt-cache--data))
+           (metadata-entry (assq 'metadata daselt-cache--data))
+           (metadata-alist (and metadata-entry (cdr metadata-entry)))
+           (valid-files nil))
+      (dolist (file-entry files-alist)
+        (let* ((filepath (car file-entry))
+               (contents (cdr file-entry))
+               (metadata (cdr (assoc filepath metadata-alist))))
+          (when (and filepath
+                     contents
+                     (file-exists-p filepath)
+                     metadata
+                     (daselt-cache--metadata-unchanged-p filepath metadata))
+            (push (cons filepath contents) valid-files))))
+      (nreverse valid-files))))
+
+;;;; Hook-based cache update
+
+(defun daselt-cache--maybe-update-on-save ()
+  "Update cache for the current buffer if it's a config file."
+  (when (and daselt-cache-on-save
+             daselt-cache-enabled
+             daselt-dirs-pkg-configs-directory)
+    (let ((filepath (buffer-file-name)))
+      (when (and filepath
+                 (string-prefix-p daselt-dirs-pkg-configs-directory filepath))
+        (let* ((ext (file-name-extension filepath))
+               (valid-extensions '("del" "dbl" "dbf" "dcl" "dal" "daf" "dhl")))
+          (when (member ext valid-extensions)
+            (when daselt-cache-verbose
+              (message "Daselt: updating cache for %s" filepath))
+            (with-current-buffer (current-buffer)
+              (save-restriction
+                (widen)
+                (let ((contents (buffer-string)))
+                  (daselt-cache--update-file-entry filepath contents)
+                  (daselt-cache-save))))))))))
+
+(defun daselt-cache--install-hooks ()
+  "Install file-save hooks for cache updates."
+  (unless daselt-cache--hooks-installed
+    (add-hook 'after-save-hook #'daselt-cache--maybe-update-on-save)
+    (setq daselt-cache--hooks-installed t)
+    (when daselt-cache-verbose
+      (message "Daselt: cache update hooks installed"))))
+
+(defun daselt-cache--uninstall-hooks ()
+  "Uninstall file-save hooks."
+  (when daselt-cache--hooks-installed
+    (remove-hook 'after-save-hook #'daselt-cache--maybe-update-on-save)
+    (setq daselt-cache--hooks-installed nil)
+    (when daselt-cache-verbose
+      (message "Daselt: cache update hooks uninstalled"))))
+
+;;;; Cache population
+
+(defun daselt-cache-populate-from-directory (&optional dir)
+  "Populate cache by reading all config files from DIR.
+If DIR is nil, use `daselt-dirs-pkg-configs-directory'."
+  (interactive)
+  (let ((dir (or dir daselt-dirs-pkg-configs-directory))
+        (extensions '("del" "dbl" "dbf" "dcl" "dal" "daf" "dhl")))
+    (when dir
+      (unless daselt-cache--data
+        (setq daselt-cache--data (daselt-cache--initialize-data)))
+      (dolist (ext extensions)
+        (dolist (file (directory-files-recursively dir (concat "\\." ext "\\'")))
+          (when (file-regular-p file)
+            (when daselt-cache-verbose
+              (message "Daselt: caching %s" file))
+            (with-temp-buffer
+              (insert-file-contents file)
+              (daselt-cache--update-file-entry file (buffer-string))))))
+      (daselt-cache-save)
+      (when daselt-cache-verbose
+        (message "Daselt: cache populated from %d files"
+                 (length (alist-get 'config-files daselt-cache--data)))))))
+
+;;;; Cache invalidation
+
+(defun daselt-cache-invalidate-file (filepath)
+  "Remove a single file from the cache."
+  (interactive "fInvalidate cache for file: ")
+  (when daselt-cache--data
+    (let ((files-alist (alist-get 'config-files daselt-cache--data))
+          (metadata-alist (alist-get 'metadata daselt-cache--data)))
+      ;; Keys are filepath strings; compare with `equal' rather than `eq'.
+      (setcdr (assq 'config-files daselt-cache--data)
+              (cl-remove-if (lambda (e) (equal (car e) filepath))
+                            files-alist))
+      (setcdr (assq 'metadata daselt-cache--data)
+              (cl-remove-if (lambda (e) (equal (car e) filepath))
+                            metadata-alist))
+      (daselt-cache-save)
+      (when daselt-cache-verbose
+        (message "Daselt: invalidated cache entry for %s" filepath)))))
 
 (defun daselt-cache-invalidate ()
-  "Invalidate the cache by deleting the cache file."
+  "Invalidate the entire cache by deleting the cache file."
   (interactive)
   (let ((cache-file (daselt-cache--get-cache-file)))
     (when (file-exists-p cache-file)
       (delete-file cache-file)
       (when daselt-cache-verbose
         (message "Daselt cache invalidated: %s" cache-file))))
-  (setq daselt-cache--data nil)
-  (setq daselt-cache--source-hash nil))
+  (setq daselt-cache--data nil))
 
-(defun daselt-cache--on-config-change (&rest _)
-  "Watcher function called when a configuration variable changes.
+;;;; API for daselt-mode
 
-Saves the cache automatically."
-  (when (bound-and-true-p daselt-mode)
-    (daselt-cache-save)))
+(defun daselt-cache-valid-p ()
+  "Return non-nil if the cache exists and is valid.
 
-(defun daselt-cache-setup-watchers ()
-  "Set up variable watchers for configuration variables.
+Valid means at least one config file's metadata matches the current filesystem state."
+  (let ((cache-file (daselt-cache--get-cache-file)))
+    (and daselt-cache-enabled
+         (file-exists-p cache-file)
+         daselt-cache--data
+         (let ((valid-files (daselt-cache-get-valid-files)))
+           ;; Cache is valid if at least one file is still valid
+           (> (length valid-files) 0)))))
 
-When any watched variable changes, the cache is automatically updated."
-  (dolist (var '(daselt-xkb-layout
-                 daselt-dfk-keyboard-layout-type
-                 daselt-dfk-outside-mods
-                 daselt-bind-translate-keys
-                 daselt-bind-key-translations-alist))
-    (when (boundp var)
-      (add-variable-watcher var #'daselt-cache--on-config-change))))
+(defun daselt-cache-apply ()
+  "Apply the cached configuration to the current session.
 
-(defun daselt-cache-remove-watchers ()
-  "Remove variable watchers set up by `daselt-cache-setup-watchers'."
-  (dolist (var '(daselt-xkb-layout
-                 daselt-dfk-keyboard-layout-type
-                 daselt-dfk-outside-mods
-                 daselt-bind-translate-keys
-                 daselt-bind-key-translations-alist))
-    (when (boundp var)
-      (remove-variable-watcher var #'daselt-cache--on-config-change))))
+For v2, this is a no-op since we only cache file contents, not the
+processed layout data. The layout is regenerated each time but uses
+cached file contents."
+  (when daselt-cache--data
+    t))
 
-
-;;;; Provide
+(defun daselt-cache-get-config-files ()
+  "Return cached config files.
+
+This returns an alist of (filepath . contents) for all files that
+are still valid (i.e., haven't been modified since caching)."
+  (daselt-cache-get-valid-files))
+
 (provide 'daselt-cache)
 ;;; daselt-cache.el ends here

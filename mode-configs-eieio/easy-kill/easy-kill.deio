@@ -1,0 +1,29 @@
+;;; easy-kill.deio --- EIEIO bindlist object  -*- lexical-binding: t; -*-
+;; Generated from /home/alex/proj/d-ext/d-emacs-eieio/mode-configs/easy-kill/easy-kill.dbl by convert-configs-to-eieio.el.
+
+(daselt-persistent-bindlist :form
+			    (easy-kill-base-map
+			     ((1 -1 -2) function easy-kill-mark-region)
+			     ((1 1 -4) function easy-kill-append)
+			     ((1 1 3) function easy-kill-region)
+			     (("C-" 4 -1 -2) function
+			      easy-kill-to-string-to-char-backward)
+			     (("C-" 4 -1 2) function
+			      easy-kill-to-string-to-char-forward)
+			     (("C-" 4 -1 4) function easy-kill-cycle)
+			     (("C-" 4 0 -3) function easy-kill-shrink)
+			     (("C-" 4 0 -2) function
+			      easy-kill-er-unexpand)
+			     (("C-" 4 0 2) function
+			      easy-kill-er-expand)
+			     (("C-" 4 0 3) function easy-kill-expand))
+			    :source-file
+			    "/home/alex/proj/d-ext/d-emacs-eieio/mode-configs/easy-kill/easy-kill.dbl")
+
+(daselt-persistent-bindlist :form
+			    (provide
+			     (daselt-easy-kill-bindlists quote))
+			    :source-file
+			    "/home/alex/proj/d-ext/d-emacs-eieio/mode-configs/easy-kill/easy-kill.dbl")
+
+;;; easy-kill.deio ends here

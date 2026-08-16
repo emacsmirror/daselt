@@ -1,0 +1,26 @@
+;;;; abv-morph-seq-edit-mode-map
+(abv-morph-seq-edit-mode-map
+;;;;; Coordinates
+;;;;;; C-
+;;;;;;; C-4
+;;;;;;;; C-4--1
+ (("C-" . (4 -1 2)) . #'abv-language-seq-edit-finish))
+
+;;;; abv-language-table-add-words-batch-mode-map
+(abv-language-table-add-words-batch-mode-map
+;;;;; Coordinates
+;;;;;; C-
+;;;;;;; C-4
+;;;;;;;; C-4-0
+ (("C-" . (4 0 -3)) . #'abv-language-table-add-words-batch-move-line)
+ (("C-" . (4 0 -2)) . #'abv-language-table-add-words-batch-cancel)
+ (("C-" . (4 0 2)) . #'abv-language-table-add-words-batch-finish)
+ (("C-" . (4 0 3)) . #'abv-language-table-add-words-batch-exclude-line))
+
+;;;; abv-choose-minibuffer-map
+(abv-choose-minibuffer-map
+;;;;; Coordinates
+;;;;;; C-
+;;;;;;; C-4
+;;;;;;;; C-4-0
+ (("C-" . (4 0 2)) . #'abv-choose-action-for-current))

@@ -1,0 +1,19 @@
+;;; tabulated-list.deio --- EIEIO bindlist object  -*- lexical-binding: t; -*-
+;; Generated from /home/alex/proj/d-ext/d-emacs-eieio/mode-configs/tabulated-list/tabulated-list.dbl by convert-configs-to-eieio.el.
+
+(daselt-persistent-bindlist :form
+			    (((1 0 -3) function previous-line)
+			     ((1 0 3) function next-line)
+			     ((7 -1 -2) function
+			      tabulated-list-narrow-current-column)
+			     ((7 -1 2) function
+			      tabulated-list-widen-current-column)
+			     ((7 0 -2) function
+			      tabulated-list-previous-column)
+			     ((7 0 2) function
+			      tabulated-list-next-column)
+			     ((7 1 0) function tabulated-list-sort))
+			    :source-file
+			    "/home/alex/proj/d-ext/d-emacs-eieio/mode-configs/tabulated-list/tabulated-list.dbl")
+
+;;; tabulated-list.deio ends here

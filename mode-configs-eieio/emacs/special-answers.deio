@@ -1,0 +1,8 @@
+;;; special-answers.deio --- EIEIO bindlist object  -*- lexical-binding: t; -*-
+;; Generated from /home/alex/proj/d-ext/d-emacs-eieio/mode-configs/emacs/special-answers.dbl by convert-configs-to-eieio.el.
+
+(daselt-persistent-bindlist :form (((1 0 -2) . 110) ((1 0 2) . 121))
+			    :source-file
+			    "/home/alex/proj/d-ext/d-emacs-eieio/mode-configs/emacs/special-answers.dbl")
+
+;;; special-answers.deio ends here

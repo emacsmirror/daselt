@@ -38,12 +38,12 @@
  (("C-" . (7 -1 4)) . #'reftex-toc)
 
 ;;;;;;;; C-7-0
- (("C-" . (7 0 -4)) . #'latex/previous-section-same-level)
+ (("C-" . (7 0 -4)) . #'daselt-latex-previous-section-same-level)
  (("C-" . (7 0 -3)) . #'latex/up-section)
  (("C-" . (7 0 -2)) . #'latex/previous-section)
  (("C-" . (7 0 1)) . #'daselt-latex-isearchp-within-mathmode)
  (("C-" . (7 0 2)) . #'latex/next-section)
- (("C-" . (7 0 4)) . #'latex/next-section-same-level)
+ (("C-" . (7 0 4)) . #'daselt-latex-next-section-same-level)
 
 ;;;;;;;; C-7-1
  (("C-" . (7 1 2)) . #'LaTeX-command-section)

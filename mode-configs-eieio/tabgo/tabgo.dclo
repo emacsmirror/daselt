@@ -1,0 +1,10 @@
+;;; tabgo.dclo --- EIEIO constantlist object  -*- lexical-binding: t; -*-
+;; Generated from /home/alex/proj/d-ext/d-emacs-eieio/mode-configs/tabgo/tabgo.dcl by convert-configs-to-eieio.el.
+
+(daselt-persistent-constantlist :form
+				((tabgo-tab-bar-keys
+				  . daselt-mode-quick-key-string))
+				:source-file
+				"/home/alex/proj/d-ext/d-emacs-eieio/mode-configs/tabgo/tabgo.dcl")
+
+;;; tabgo.dclo ends here

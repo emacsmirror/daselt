@@ -19,9 +19,11 @@ This package is [Daselt](https://gitlab.com/nameiwillforget/daselt)'s [Emacs](ht
 - `daselt-mode` provides a mode that implements Daselt's shortcut layout in
   Emacs.
 
-- `daselt-stump` can generate [StumpWM](https://github.com/stumpwm/stumpwm/wiki) configurations from bindlists.
-
 - `daselt-tri` can generate [Tridactyl](https://github.com/tridactyl/tridactyl) configurations from bindlists.
+
+StumpWM integration is no longer handled from Emacs: it now lives in the separate
+[d-stump](https://gitlab.com/nameiwillforget/d-stump) module, a native StumpWM
+(Common Lisp) package that reads Daselt bindlists directly.
 
 Daselt's Emacs module can now be installed through MELPA. However, to use Daselt, it is necessary to install some of its other components too.
 For more information, please visit the main page of [Daselt](https://gitlab.com/nameiwillforget/daselt).

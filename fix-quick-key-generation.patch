@@ -1,0 +1,14 @@
+--- daselt-mode.el	2026-06-27 19:00:00.000000000 +0200
++++ daselt-mode.el.fixed	2026-06-27 19:05:00.000000000 +0200
+@@ -701,8 +701,8 @@
+ 
+           ;; Quick keys
+           (if cache-valid
+-              ;; Restore quick-key variables from cached state.
+-              (when (boundp 'daselt-mode-quick-key-list)
+-                (daselt-mode--generate-quick-key-variables))
++              ;; Generate quick-key variables from cached state.
++              (daselt-mode--generate-quick-key-variables)
+ 
+             ;; Add to emulation
+             (if daselt-mode-put-daselt-mode-map-into-emulation

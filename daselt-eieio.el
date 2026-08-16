@@ -280,6 +280,251 @@ condition."))
   (length (oref bl bindings)))
 
 
+;;;; Persistent bindlist (for `.deio' files)
+;;
+;; A persistent bindlist wraps the raw s-expression form of a
+;; `.dbl' file in an EIEIO object so that it can be saved to
+;; disk, reloaded, and dispatched on by class.  The whole
+;; original s-expression is stored verbatim in the `form' slot so
+;; that round-trip conversion with `.dbl' is byte-for-byte
+;; lossless; parsed views (head / body) are exposed by methods
+;; that delegate to `daselt-bind' once that module is loaded.
+
+(defclass daselt-persistent-bindlist ()
+  ((form :initarg :form
+         :initform nil
+         :documentation "Original bindlist s-expression (e.g. `(map bind bind...)').")
+   (source-file :initarg :source-file
+                :initform nil
+                :type (or null string)
+                :documentation "Path of the `.dbl' file this object was derived from."))
+  (:documentation "Persistent EIEIO bindlist, the `.deio' counterpart of a `.dbl' file.
+
+The `form' slot holds the original bindlist s-expression
+unchanged so that conversion to and from `.dbl' is lossless.
+The `head' and `bindings' accessors are available as
+`daselt-eieio-persistent-bindlist-head' /
+`-bindings' once `daselt-bind' is loaded."))
+
+(defun daselt-eieio-persistent-bindlist-p (obj)
+  "Return non-nil if OBJ is a `daselt-persistent-bindlist' object."
+  (and (eieio-object-p obj)
+       (object-of-class-p obj 'daselt-persistent-bindlist)))
+
+(defun daselt-eieio-persistent-bindlist-from-sexp (sexp &optional source-file)
+  "Build a `daselt-persistent-bindlist' from the bindlist s-expression SEXP.
+
+SOURCE-FILE, if given, is stored in the `source-file' slot for
+provenance tracking.  The conversion is lossless."
+  (declare (ftype (function (t &optional (or null string)) daselt-persistent-bindlist)))
+  (daselt-persistent-bindlist :form sexp :source-file source-file))
+
+(cl-defmethod daselt-eieio-object-to-sexp ((obj daselt-persistent-bindlist))
+  "Return the original bindlist s-expression stored in OBJ."
+  (oref obj form))
+
+(cl-defmethod daselt-eieio-persistent-bindlist-head ((bl daselt-persistent-bindlist))
+  "Return the head of BL's bindlist, delegating to `daselt-bind-head'.
+Returns nil if `daselt-bind-head' is not yet loaded."
+  (let ((form (oref bl form)))
+    (and (fboundp 'daselt-bind-head)
+         (daselt-bind-head form))))
+
+(defun daselt-eieio-persistent-bindlist-special-p (obj)
+  "Return non-nil if OBJ looks like a \"special\" bindlist.
+
+Mirrors the heuristic used by the file-name dispatcher: a
+bindlist is special when its `source-file' contains the
+substring \"special\"."
+  (declare (ftype (function (daselt-persistent-bindlist) boolean)))
+  (let ((src (oref obj source-file)))
+    (or (and (stringp src) (string-match-p "special" src))
+        ;; Fall back to the form's keymap-name for objects built in memory.
+        (let ((form (oref obj form)))
+          (and (consp form)
+               (let ((head (car form)))
+                 (and (symbolp head)
+                      (string-match-p "special" (symbol-name head)))))))))
+
+
+;;;; Persistent constantlist (for `.dclo' files)
+;;
+;; A constantlist is the EIEIO counterpart of a `.dcl' file.  As
+;; with bindlists we store the whole s-expression verbatim.
+
+(defclass daselt-persistent-constantlist ()
+  ((form :initarg :form
+         :initform nil
+         :documentation "Original constantlist s-expression (alist with optional head).")
+   (source-file :initarg :source-file
+                :initform nil
+                :type (or null string)
+                :documentation "Path of the `.dcl' file this object was derived from."))
+  (:documentation "Persistent EIEIO constantlist, the `.dclo' counterpart of a `.dcl' file."))
+
+(defun daselt-eieio-persistent-constantlist-p (obj)
+  "Return non-nil if OBJ is a `daselt-persistent-constantlist' object."
+  (and (eieio-object-p obj)
+       (object-of-class-p obj 'daselt-persistent-constantlist)))
+
+(defun daselt-eieio-persistent-constantlist-from-sexp (sexp &optional source-file)
+  "Build a `daselt-persistent-constantlist' from the `.dcl' sexp SEXP.
+
+SOURCE-FILE, if given, is stored in the `source-file' slot for
+provenance tracking."
+  (declare (ftype (function (t &optional (or null string))
+                            daselt-persistent-constantlist)))
+  (daselt-persistent-constantlist :form sexp :source-file source-file))
+
+(cl-defmethod daselt-eieio-object-to-sexp ((obj daselt-persistent-constantlist))
+  "Return the original constantlist s-expression stored in OBJ."
+  (oref obj form))
+
+
+;;;; Object file readers, writers, and dispatch helpers
+;;
+;; On-disk format of a `.deio' / `.dclo' file:
+;;
+;;     ;;; <basename>.deio --- EIEIO bindlist object  -*- lexical-binding: t; -*-
+;;     ;; Generated from <basename>.dbl by `daselt-eieio-write-object-file'.
+;;     (daselt-persistent-bindlist
+;;       :form (daselt-mode-map
+;;              ((7 -1 -1) . (if daselt-icicles #'beginning-of-line+ ...))
+;;              ...)
+;;       :source-file "/path/to/original.dbl")
+;;
+;; A file may contain several top-level object forms; each one is
+;; read and processed in turn (mirroring the multi-sexp behaviour
+;; of `daselt-dirs-act-on-sexps-in-file').
+
+(defun daselt-eieio-extension-for-class (class)
+  "Return the file extension (without dot) for EIEIO object class CLASS."
+  (declare (ftype (function (symbol) string)))
+  (pcase class
+    ('daselt-persistent-bindlist "deio")
+    ('daselt-persistent-constantlist "dclo")
+    (_ (error "Unknown EIEIO object class: %S" class))))
+
+(defun daselt-eieio-class-for-extension (ext)
+  "Return the EIEIO object class symbol for file extension EXT (no dot)."
+  (declare (ftype (function (string) symbol)))
+  (pcase ext
+    ("deio" 'daselt-persistent-bindlist)
+    ("dclo" 'daselt-persistent-constantlist)
+    (_ (error "Unknown EIEIO file extension: %S" ext))))
+
+(defun daselt-eieio-object-extension-p (filename)
+  "Return non-nil if FILENAME has a Daselt EIEIO extension (`.deio' or `.dclo')."
+  (declare (ftype (function (string) boolean))
+           (pure t))
+  (member (file-name-extension filename) '("deio" "dclo")))
+
+(cl-defgeneric daselt-eieio-object-to-sexp (obj)
+  "Return the canonical `.dbl'/`.dcl' s-expression for EIEIO object OBJ.")
+
+(defun daselt-eieio-write-object-file (filename object &optional comment-source)
+  "Write OBJECT to FILENAME as an EIEIO object file.
+
+OBJECT is a `daselt-persistent-bindlist' or
+`daselt-persistent-constantlist'.  The on-disk format is a single
+`read'-able form: `(CLASS-SYMBOL :slot value :slot value ...)'.
+
+COMMENT-SOURCE, when non-nil, is the original source path used in
+the `generated-from' comment for provenance."
+  (declare (ftype (function (string (or daselt-persistent-bindlist
+                                        daselt-persistent-constantlist)
+                                     &optional (or null string))
+                            nil)))
+  (let* ((class-sym (eieio-object-class object))
+         (kind-string
+          (pcase class-sym
+            ('daselt-persistent-bindlist "bindlist")
+            ('daselt-persistent-constantlist "constantlist")
+            (_ "daselt")))
+         (header-line
+          (format ";;; %s --- EIEIO %s object  -*- lexical-binding: t; -*-"
+                  (file-name-nondirectory filename)
+                  kind-string))
+         (provenance-line
+          (if comment-source
+              (format ";; Generated from %s by `daselt-eieio-write-object-file'."
+                      comment-source)
+            ";; Generated by `daselt-eieio-write-object-file'."))
+         (form (daselt-eieio--object-to-initargs-form object)))
+    (with-temp-file filename
+      (insert header-line "\n\n")
+      (insert provenance-line "\n")
+      (insert ";; Edit the original `.dbl'/`.dcl' file and re-run the\n"
+              ";; converter if you need to change this object.\n\n")
+      (insert (pp-to-string form) "\n")
+      (insert ";;; " (file-name-nondirectory filename) " ends here\n"))
+    (daselt-eieio-extension-for-class class-sym)))
+
+(defun daselt-eieio--object-to-initargs-form (object)
+  "Build a `(CLASS :slot value ...)' form for OBJECT suitable for `read'."
+  (declare (ftype (function ((or daselt-persistent-bindlist
+                                 daselt-persistent-constantlist)) cons)))
+  (let ((class-sym (eieio-object-class object)))
+    (cons class-sym
+          (cl-mapcan
+           (lambda (slot)
+             (list (intern (format ":%s" slot))
+                   (slot-value object slot)))
+           ;; Hard-coded slot lists for our two persistent classes; this
+           ;; is simpler and more portable than walking
+           ;; `eieio-class-slots' descriptors across Emacs versions.
+           (pcase class-sym
+             ('daselt-persistent-bindlist '(form source-file))
+             ('daselt-persistent-constantlist '(form source-file))
+             (_ (error "Unsupported EIEIO class in writer: %S" class-sym)))))))
+
+(defun daselt-eieio-read-objects-from-file (filename)
+  "Read all top-level EIEIO object forms from FILENAME.
+
+Return a list of `daselt-persistent-bindlist' and/or
+`daselt-persistent-constantlist' objects, in file order."
+  (declare (ftype (function (string) list)))
+  (with-current-buffer (find-file-noselect filename)
+    (unwind-protect
+        (save-excursion
+          (goto-char (point-min))
+          (let (objects)
+            (condition-case nil
+                (while t
+                  (skip-chars-forward " \t\r\n")
+                  ;; Skip leading line / sexp comments.
+                  (when (eq (char-after) ?\;)
+                    (forward-comment 1))
+                  (skip-chars-forward " \t\r\n")
+                  (when (eobp) (signal 'end-of-file nil))
+                  (let ((form (read (current-buffer))))
+                    (push (daselt-eieio--initargs-form-to-object form filename)
+                          objects)))
+              (end-of-file))
+            (nreverse objects)))
+      (unless (bound-and-true-p daselt-dirs-keep-read-buffers)
+        (kill-buffer (current-buffer))))))
+
+(defun daselt-eieio--initargs-form-to-object (form source-file)
+  "Instantiate an EIEIO object from the `read'-able initargs FORM.
+
+SOURCE-FILE is stored on the object for provenance if FORM does
+not already specify a `:source-file'."
+  (declare (ftype (function (cons (or null string))
+                            (or daselt-persistent-bindlist
+                                daselt-persistent-constantlist))))
+  (unless (and (consp form) (symbolp (car form)))
+    (error "Malformed EIEIO object form: %S" form))
+  (let* ((class-sym (car form))
+         (args (cdr form))
+         ;; Make sure source-file is set even on older files.
+         (args (if (or (plist-member args :source-file)
+                       (not source-file))
+                   args
+                 (append args (list :source-file source-file)))))
+    (apply class-sym args)))
+
+
 ;;;; Daselt Configuration (for caching)
 
 (defclass daselt-config ()

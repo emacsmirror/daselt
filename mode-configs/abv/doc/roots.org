@@ -1,0 +1,5 @@
+
+h
+(setq abv-roots-prefixes '("un-" "ultra-" "tre-" "trans-" "tele-" "syl-" "sy-" "sus-" "sur-" "super-" "sup-" "sug-" "suf-" "suc-" "sub-" "subter-" "sum-" "sesqui-" "semi-" "sed-" "sans-" "re-" "prod-" "pro-" "pre-" "post-" "poly-" "peri-" "per-" "para-" "pan-" "ob-" "mis-" "meta-" "meso-" "juxta-" "ir-" "intro-" "inter-" "infra-" "indi-" "in-" "im-" "il-" "hypo-" "hyper-" "hetero-" "hemi-" "fore-" "extro-" "exo-" "ex-" "eu-" "eso-" "epi-" "ento-" "enter-" "endo-" "en-" "em-" "ef-" "ecto-" "ec-" "e-" "dys-" "dis-" "dia-" "di-" "de-" "contr-" "counter-" "con-" "com-" "col-" "co-" "cis-" "circum-" "cata-" "bis-" "bin-" "auto-" "at-" "as-" "ar-" "apo-" "ap-" "ante-" "anti-" "ano-" "ana-" "an-" "amph-" "al-" "ag-" "af-" "ad-" "acro-" "ac-" "abs-" "ab-" "a-"))
+
+(setq abv-roots-suffixes ("-ploid" "-ple" "-osis" "-ose" "-arium" "-orama" "-oma" "-fy" "-escent" "-emia" "-oid" "-cene" "-able"))

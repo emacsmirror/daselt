@@ -1,0 +1,7 @@
+*** I want you to
+- read and edit the buffer =daselt-coords.el=,
+  - expand the commentary and add a section describing the usage of =daselt-coords=:
+    - the structure of a layout,
+    - how to define one,
+    - how to coordinatize it,
+    - what options 

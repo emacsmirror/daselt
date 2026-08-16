@@ -1,0 +1,1 @@
+/home/alex/proj/d-ext/d-emacs/mode-configs/emms/daselt-emms.del

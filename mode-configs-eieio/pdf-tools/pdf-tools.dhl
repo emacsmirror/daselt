@@ -1,0 +1,2 @@
+(pdf-history
+ (daselt-pdf-view-apply-bindlists . pdf-history-minor-mode-hook))

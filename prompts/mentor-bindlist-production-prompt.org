@@ -1,0 +1,101 @@
+*** mentor bindlists
+Added as context a file =daselt-tutorial.org= that explains what a Daselt-bindlist is and the general heuristics for creating one. I also provided the file =daselt-mode.dbl=, which contains the bindlist for =daselt-mode=, which is the largest current daselt-bindlist and is such that the =daselt-mode-map=, for which it provides the keys, superseeds most other keymaps, and the file =dired.dbl=, which defines the =dired-mode-map-bindlist= and a the file =emms-mode-map-bindlist= as an example of a mode-map in a mode derived from =special-mode=, where character-insertion is not required. Here are the definition of the =mentor-mode-map=
+
+#+begin_src elisp
+(defvar mentor-mode-map
+  (let ((map (make-sparse-keymap)))
+    (suppress-keymap map t)
+
+    ;; navigation
+    (define-key map (kbd "<up>") #'mentor-previous-item)
+    (define-key map (kbd "<down>") #'mentor-next-item)
+    (define-key map (kbd "p")   #'mentor-previous-item)
+    (define-key map (kbd "n")   #'mentor-next-item)
+
+    ;; download list actions
+    (define-key map (kbd "DEL") #'mentor-download-load-torrent)
+    (define-key map (kbd "l")   #'mentor-download-load-magnet-link-or-url)
+    (define-key map (kbd "g")   #'mentor-update)
+    (define-key map (kbd "G")   #'mentor-reload)
+    (define-key map (kbd "M-g") #'mentor-update-item)
+
+    ;; item actions
+    (define-key map (kbd "+")   #'mentor-increase-priority)
+    (define-key map (kbd "-")   #'mentor-decrease-priority)
+
+    ;; single download actions
+    (define-key map (kbd "C")   #'mentor-download-copy-data)
+    (define-key map (kbd "R")   #'mentor-download-move)
+    (define-key map (kbd "b")   #'mentor-download-set-inital-seeding)
+    (define-key map (kbd "e")   #'mentor-download-set-create-resized-queued-flags)
+    (define-key map (kbd "o")   #'mentor-download-change-target-directory)
+    (define-key map (kbd "d")   #'mentor-download-stop)
+    (define-key map (kbd "D")   #'mentor-download-remove)
+    (define-key map (kbd "k")   #'mentor-download-close)
+    (define-key map (kbd "K")   #'mentor-download-remove-including-files)
+    (define-key map (kbd "r")   #'mentor-download-hash-check)
+    (define-key map (kbd "s")   #'mentor-download-start)
+    (define-key map (kbd "x")   #'mentor-call-command)
+
+    ;; misc actions
+    (define-key map (kbd "RET") #'mentor-show-download-files)
+    (define-key map (kbd "TAB") #'mentor-toggle-item)
+
+    (define-key map (kbd "m")   #'mentor-mark)
+    (define-key map (kbd "u")   #'mentor-unmark)
+    (define-key map (kbd "M")   #'mentor-mark-all)
+    (define-key map (kbd "U")   #'mentor-unmark-all)
+
+    (define-key map (kbd "v")   #'mentor-dired-jump)
+
+    ;; sort functions
+    (define-key map (kbd "t c") #'mentor-sort-by-state)
+    (define-key map (kbd "t D") #'mentor-sort-by-directory)
+    (define-key map (kbd "t d") #'mentor-sort-by-download-speed)
+    (define-key map (kbd "t n") #'mentor-sort-by-name)
+    ;; (define-key map (kbd "t p") #'mentor-sort-by-property-prompt)
+    (define-key map (kbd "t s") #'mentor-sort-by-size)
+    (define-key map (kbd "t t") #'mentor-sort-by-tied-file-name)
+    (define-key map (kbd "t u") #'mentor-sort-by-upload-speed)
+    (define-key map (kbd "q")   #'bury-buffer)
+    (define-key map (kbd "Q")   #'mentor-shutdown)
+
+    ;; view bindings
+    (define-key map (kbd "a")   #'mentor-add-torrent-to-view)
+    (define-key map (kbd "w")   #'mentor-switch-to-view)
+    (define-key map (kbd "1")   #'mentor-switch-to-view-1)
+    (define-key map (kbd "2")   #'mentor-switch-to-view-2)
+    (define-key map (kbd "3")   #'mentor-switch-to-view-3)
+    (define-key map (kbd "4")   #'mentor-switch-to-view-4)
+    (define-key map (kbd "5")   #'mentor-switch-to-view-5)
+    (define-key map (kbd "6")   #'mentor-switch-to-view-6)
+    (define-key map (kbd "7")   #'mentor-switch-to-view-7)
+    (define-key map (kbd "8")   #'mentor-switch-to-view-8)
+    (define-key map (kbd "9")   #'mentor-switch-to-view-9)
+    (define-key map (kbd "0")   #'mentor-switch-to-view-0)
+
+    (define-key map [remap dired-jump] #'mentor-dired-jump)
+    map))
+    #+end_src
+
+and =mentor-files-mode-map=:
+
+#+begin_src elisp
+(defvar mentor-files-mode-map
+  (let ((map (make-sparse-keymap)))
+    (define-key map (kbd "N") 'mentor-files-details-next-directory)
+    (define-key map (kbd "P") 'mentor-files-details-previous-directory)
+
+    (define-key map (kbd "g") 'mentor-files-update)
+    (define-key map (kbd "G") 'mentor-files-reload)
+
+    map)
+  "Keymap used in `mentor-files-mode'.")
+
+#+end_src
+
+Please produce bindlists for these keymaps. Follow the heuristics in the =daselt-tutorial= as much as possible and try to align the produced bindlist as much as you can with the provided ones and with each other. Similar functions should be at similar positions. If you encounter a new kind of function, try to pick a position as a "root position" and group subsequent bindings with a similar function around that root position using similar coordinates or modifiers, heeding the heuristics for modifiers in the =daselt-tutorial=. For often-used commands prefer the layers 4 and 3, in that order of preference, and the 0 and -1 row, in that order of preference, unless you notice that a position houses a specific function such as killing/yanking or hiding/showing. For similar commands positional similarity is more important than placement preference.
+
+Use only layers 3 to 7, rows -1 to 1 and columns -5 to 5. Note that rows -1 and 0 don't have a 0-column and row 1 doesn't have -1 and 1 columns.
+
+Output only valid Emacs Lisp — no explanation, no comments, no extra text.

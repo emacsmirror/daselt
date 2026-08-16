@@ -542,7 +542,7 @@ results can be collected using `list' or `append' if UNTANGLE is non-nil."
 
 (defun daselt-dirs-trim-lines-of-lispcode-in-file (fname)
   "Trim the line ends in FNAME."
-  (declare (ftype (function (string) void)))
+  (declare (ftype (function (string) t)))
   (with-current-buffer (find-file-noselect fname)
     (daselt-base-trim-lines)))
 
@@ -620,7 +620,7 @@ If an el-file with that name already exists, no new link is added."
 ;;;;;; dbl
 (defun daselt-dirs--delete-duplicate-comment-lines ()
   "Delete duplicate comment lines separated by blank lines in current buffer."
-  (declare (ftype (function () void)))
+  (declare (ftype (function () t)))
   (save-excursion
     (daselt-base-goto-min)
     (while (not (eobp))
@@ -653,7 +653,7 @@ replace matching binding strings with prefix-coords pairs."
   (declare (ftype (function (&optional string boolean (function (list) list) list
                                        ;; (list integer) ; Compiler complains.
                                        )
-                            void)))
+                            t)))
   (interactive (list (daselt-dirs--pick-pkg-file-by-type "bindlists")
                      (yes-or-no-p "Replace suffixes by coordinates? ")))
   (let ((blistfile (or blistfile (buffer-file-name))))
@@ -701,7 +701,7 @@ BLISTFILE can be selected interactively from available bindlists in
 `daselt-dirs-pkg-configs-directory'. If BLISTFILE is nil, defaults to the
 current buffer's file name. BACKUPPFX is forwarded to
 `daselt-dirs-with-eval-apply-bindlist'."
-  (declare (ftype (function (&optional string string) void)))
+  (declare (ftype (function (&optional string string) t)))
   (interactive  (list (daselt-dirs--pick-pkg-file-by-type '("dbl" "-special"))))
   (let ((blistfile (or blistfile (buffer-file-name))))
     (daselt-dirs-act-on-sexps-in-file
@@ -714,7 +714,7 @@ current buffer's file name. BACKUPPFX is forwarded to
 If BLISTFILE is nil, uses the current buffer's filename.
 
 PFX is forwarded to `daselt-bind-save-bindlist-as-variable'."
-  (declare (ftype (function (&optional string string) void)))
+  (declare (ftype (function (&optional string string) t)))
   (interactive  (list (daselt-dirs--pick-pkg-file-by-type "dbl")))
   (let ((blistfile (or blistfile (buffer-file-name))))
     (daselt-dirs-act-on-sexps-in-file
@@ -726,7 +726,7 @@ PFX is forwarded to `daselt-bind-save-bindlist-as-variable'."
   "Save all bindlists in BLISTFILE and with eval apply them.
 
 PFX is the prefix for the save and backup variables."
-  (declare (ftype (function (&optional string string) void)))
+  (declare (ftype (function (&optional string string) t)))
   (let ((blistfile (or blistfile (buffer-file-name))))
     (daselt-dirs-act-on-sexps-in-file
      blistfile
@@ -748,7 +748,7 @@ BLISTFILE can be selected interactively from available bindlists in
 `daselt-dirs-pkg-configs-directory'. If BLISTFILE is nil, defaults to the
 current buffer's file name. BACKUPPFX is forwarded to
 `daselt-dirs-with-eval-apply-bindlist'."
-  (declare (ftype (function (&optional string string) void)))
+  (declare (ftype (function (&optional string string) t)))
   (interactive  (list (daselt-dirs--pick-pkg-file-by-type '("dbl" "-special"))))
   (let ((blistfile (or blistfile (buffer-file-name)))
         (backuppfx (or backuppfx "daselt-")))
@@ -796,7 +796,7 @@ PFX is forwarded to `daselt-bind-save-bindlist-as-variable'."
 `daselt-dirs-with-eval-apply-bindlist'.
 
 BACKUPPFX is forwarded to `daselt-dirs-with-eval-apply-bindlist'."
-  (declare (ftype (function (&optional string string) void)))
+  (declare (ftype (function (&optional string string) t)))
   (interactive  (list (daselt-dirs--pick-pkg-file-by-type '("dbl" "-special"))))
   (let ((bformfile (or bformfile (buffer-file-name))))
     (daselt-dirs-act-on-sexps-in-file
@@ -904,6 +904,84 @@ condition. Otherwise, the name of the containing directory is used."
 ;;                      constlist))))))
 ;;   nil)
 
+;;;;;; deio / dclo (EIEIO object files)
+;;
+;; These handlers mirror the `.dbl'/`.dcl' ones but read
+;; `daselt-persistent-bindlist' / `daselt-persistent-constantlist'
+;; objects from disk via `daselt-eieio-read-objects-from-file' and
+;; feed the recovered s-expressions to the existing apply
+;; machinery.  The apply machinery keys off `(buffer-file-name)',
+;; so each handler runs inside a buffer visiting the `.deio'/`.dclo'
+;; file just like `daselt-dirs-act-on-sexps-in-file' does for
+;; `.dbl'/`.dcl'.
+
+(defmacro daselt-dirs--map-eieio-file-objects (filepath object-var &rest body)
+  "Iterate over the EIEIO objects in FILEPATH running BODY for each.
+OBJECT-VAR is bound to the recovered s-expression form of each
+object (see `daselt-eieio-object-to-sexp').  BODY is executed in
+a buffer visiting FILEPATH so that `(buffer-file-name)' returns
+FILEPATH, matching the contract expected by
+`daselt-bind-save-bindlist-as-variable' and friends."
+  (declare (indent 2))
+  `(let* ((fp ,filepath)
+          (objects (daselt-eieio-read-objects-from-file fp)))
+     (with-current-buffer (find-file-noselect fp)
+       (unwind-protect
+            (dolist (obj objects)
+              (let ((,object-var (daselt-eieio-object-to-sexp obj)))
+                ,@body))
+         (unless daselt-dirs-keep-read-buffers
+           (kill-buffer (current-buffer)))))))
+
+(defun daselt-dirs-save-bindlists-in-eieio-file (&optional blistfile pfx)
+  "Save all bindlists in the `.deio' file BLISTFILE as variables.
+Mirrors `daselt-dirs-save-bindlists-in-file' for the EIEIO
+format.  PFX is forwarded to `daselt-bind-save-bindlist-as-variable'."
+  (declare (ftype (function (&optional string string) nil)))
+  (let ((blistfile (or blistfile (buffer-file-name))))
+    (daselt-dirs--map-eieio-file-objects blistfile blist
+      (daselt-bind-save-bindlist-as-variable blist pfx)))
+  nil)
+
+(defun daselt-dirs-save-and-with-eval-apply-bindlists-in-eieio-file (&optional blistfile pfx)
+  "Save all bindlists in the `.deio' file BLISTFILE and with-eval apply them.
+Mirrors `daselt-dirs-save-and-with-eval-apply-bindlists-in-file'
+for the EIEIO format.  PFX is the prefix for the save and backup
+variables."
+  (declare (ftype (function (&optional string string) nil)))
+  (let ((blistfile (or blistfile (buffer-file-name))))
+    (daselt-dirs--map-eieio-file-objects blistfile blist
+      (cl-flet ((apply-from-symbol (symbol)
+                  (daselt-dirs-with-eval-apply-bindlist (symbol-value symbol))))
+        (let ((symbol-s (daselt-bind-save-bindlist-as-variable blist pfx)))
+          (if (listp symbol-s)
+              (with-eval-after-load (daselt-bind-head blist)
+                (mapcar #'apply-from-symbol symbol-s))
+            (apply-from-symbol symbol-s))))))
+  nil)
+
+(defun daselt-dirs-with-eval-set-constantlists-in-eieio-file (&optional constfile pfx configname)
+  "Set all constants in the `.dclo' file CONSTFILE according to their values.
+Mirrors `daselt-dirs-with-eval-set-constantlists-in-file' for
+the EIEIO format.  PFX defaults to `daselt-'; CONFIGNAME defaults
+to PFX without its trailing `-'."
+  (declare (ftype (function (&optional string string string) boolean)))
+  (let* ((constfile (or constfile (buffer-file-name)))
+         (pfx (or pfx "daselt-"))
+         (configname (or configname (substring pfx 0 -1))))
+    (daselt-dirs--map-eieio-file-objects constfile constlist
+      (let* ((head (unless (consp (car constlist)) (car constlist)))
+             (pkgname (daselt-base-containing-directory-base-name
+                       (buffer-file-name)))
+             (pkgsymb (intern pkgname))
+             (evalcond (if head head pkgsymb)))
+        (daselt-bind-with-eval-unless-init
+         constfile
+         (lambda ()
+           (daselt-dirs-set-constants-in-list constlist pfx configname constfile))
+         evalcond))))
+  nil)
+
 ;;;;;; dal
 (daselt-base-def-by-forms ((let ((addp (string= str "add")))
                              `(defun ,(intern (concat "daselt-dirs-with-eval-" str "-advicelist")) (adlist)
@@ -963,7 +1041,7 @@ ADLIST should consist of
                                  (format "%s all advices in the daselt-advices-file
 whose name is ALFILE. Treats the alfile of the current buffer as a
 default." str))
-                               (declare (ftype (function (&optional string) void)))
+                               (declare (ftype (function (&optional string) t)))
                                (interactive (list (daselt-dirs--pick-pkg-file-by-type "dal")))
                                (let ((alfile (or alfile (buffer-file-name))))
                                  (daselt-dirs-act-on-sexps-in-file
@@ -1077,7 +1155,7 @@ MODLIST, COORDSONLY and DIRECTORY are forwarded to
   (declare (ftype (function ((list (list number)) &optional list
                              ;; (list integer) ; Compiler complains.
                              boolean string)
-                            void)))
+                            t)))
   (daselt-dirs--sort-and-format-bindlists
    coordsonly
    (lambda (blist) (daselt-bind-change-coords-in-bindlist blist coordlistlist))
@@ -1100,7 +1178,7 @@ bindings.
   (declare (ftype (function (&optional boolean (function (list) list) list
                                        ;; (list integer) ; Compiler complains.
                                        string)
-                            void)))
+                            t)))
   (interactive)
   (daselt-dirs-act-on-pkg-files-by-type
    `(((lambda (filename) (daselt-dirs-sort-and-format-bindlists-in-file
@@ -1193,7 +1271,7 @@ with those modifiers."
   "Visit a bindlists file.
 
 With a prefix argument, only regular bindlists files are considered."
-  (declare (ftype (function () void)))
+  (declare (ftype (function () t)))
   (interactive)
   (daselt-dirs-find-pkg-file-by-type "dbl" (if current-prefix-arg '("-special"))))
 

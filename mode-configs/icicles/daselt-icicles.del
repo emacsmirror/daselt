@@ -26,6 +26,8 @@
 ;;
 
 ;;; Code:
+(require 'daselt-dirs)
+
 ;;;; Functions
 
 (defvar preceding-order)
@@ -43,7 +45,7 @@ in this directory that contain `customs' in their name."
                   (body (if head (cdr blist) blist)))
              (if head
                  (let ((bupsymb (intern (concat "daselt-" (symbol-name
-                                                            head)
+                                                           head)
                                                 "-backup"))))
                    (unless (bound-and-true-p bupsymb)
                      (setq bupsymb head))
@@ -51,11 +53,11 @@ in this directory that contain `customs' in their name."
                     head
                     (append
                      (daselt-base-filter-list (symbol-value head)
-                                               (lambda (ici) (let ((icikey (car ici)))
-                                                          (or (symbolp icikey)
-                                                              (string-match-p
-                                                               "mouse" (key-description
-                                                                        icikey))))))
+                                              (lambda (ici) (let ((icikey (car ici)))
+                                                              (or (symbolp icikey)
+								  (string-match-p
+								   "mouse" (key-description
+                                                                            icikey))))))
                      (mapcar
                       (lambda (bind)
                         (let ((val (eval (cdr bind))))
@@ -70,7 +72,7 @@ in this directory that contain `customs' in their name."
                                 (bindstr (daselt-bind-string bind t t))
                                 (bindkbd (kbd bindstr))
                                 (custbup (intern (concat "daselt-" (symbol-name
-                                                                     cust)
+                                                                    cust)
                                                          "-backup"))))
                            (if (bound-and-true-p custbup)
                                (add-to-list cust bindkbd)
@@ -79,7 +81,7 @@ in this directory that contain `customs' in their name."
                        body))
              ))))
       . (lambda (filepath) (and (string-match-p "dbl" filepath)
-                           (string-match-p "customs" (file-name-base filepath))))))
+				(string-match-p "customs" (file-name-base filepath))))))
    (concat daselt-dirs-pkg-configs-directory "icicles/")))
 
 (defun daselt-icicles--reset-key-customs-from-backups ()
@@ -87,22 +89,22 @@ in this directory that contain `customs' in their name."
   (daselt-dirs-recurse-through-directory
    (concat daselt-dirs-pkg-configs-directory "icicles/")
    (lambda (filepath) (daselt-dirs-act-on-sexps-in-file
-                  filepath
-                  (lambda () (let* ((blist (daselt-base-read-region))
-                               (icilist (daselt-bind-head blist))
-                               (body (if icilist (cdr blist) blist)))
-                          (if icilist
-                              (let ((bupsymb (intern (concat "daselt-" (symbol-name icilist) "-backup"))))
-                                (if (boundp bupsymb)
-                                    (setopt--set icilist (symbol-value bupsymb))))
-                            (mapcar (lambda (bind)
-                                      (let* ((cust (cdr bind))
-                                             (custbup (intern (concat "daselt-" (symbol-name cust) "-backup"))))
-                                        (if (boundp custbup)
-                                            (setopt--set cust (symbol-value (symbol-value custbup))))))
-                                    body))))))
+                       filepath
+                       (lambda () (let* ((blist (daselt-base-read-region))
+					 (icilist (daselt-bind-head blist))
+					 (body (if icilist (cdr blist) blist)))
+				    (if icilist
+					(let ((bupsymb (intern (concat "daselt-" (symbol-name icilist) "-backup"))))
+					  (if (boundp bupsymb)
+					      (setopt--set icilist (symbol-value bupsymb))))
+				      (mapcar (lambda (bind)
+						(let* ((cust (cdr bind))
+						       (custbup (intern (concat "daselt-" (symbol-name cust) "-backup"))))
+						  (if (boundp custbup)
+						      (setopt--set cust (symbol-value (symbol-value custbup))))))
+					      body))))))
    (lambda (filepath) (and (daselt-bind-bindlist-p filepath)
-                      (string-match-p "customs" (file-name-base filepath))))))
+			   (string-match-p "customs" (file-name-base filepath))))))
 
 ;;;;; Commands
 (defun daselt-icicle-previous-TAB-completion-method (temporary-p) ; Bound to a key in minibuffer.
@@ -289,11 +291,11 @@ overridden. The new sort order is applied once sorting is enabled."
   (interactive "P")
   (let ((orders (delq nil icicle-sort-orders-alist))) ; Remove nil entries.
     (if (and (called-interactively-p 'interactive) icicle-inhibit-sort-p)
-                                                                                                                                (icicle-msg-maybe-in-minibuffer "Cannot sort candidates now")
-                                                                  (if (and arg (not (consp arg)))
-                                                                                                                                  (icicle-reverse-sort-order)
-                                                                    (let* ((use-completion-p (if (integerp icicle-change-sort-order-completion)
-                                                                                                                                                             (> (length (icicle-current-sort-functions orders))
+        (icicle-msg-maybe-in-minibuffer "Cannot sort candidates now")
+      (if (and arg (not (consp arg)))
+          (icicle-reverse-sort-order)
+        (let* ((use-completion-p (if (integerp icicle-change-sort-order-completion)
+                                     (> (length (icicle-current-sort-functions orders))
                                         icicle-change-sort-order-completion)
                                    icicle-change-sort-order-completion))
                (use-completion-p (or (and (not arg) use-completion-p) ; Resolve completion mode.
@@ -311,15 +313,15 @@ overridden. The new sort order is applied once sorting is enabled."
                                         (icicle-default-in-prompt-format-function
                                          (lambda (def) (format " (default: %s)" def))))
                                     (save-selected-window
-                                                                                                  (completing-read
+                                      (completing-read
                                        (format "New %ssort order: " (if alternativep
-                                                                                                                                                                                                "alternative "
-                                                                                                                                  ""))
+                                                                        "alternative "
+                                                                      ""))
                                        (icicle-current-sort-functions orders)
                                        nil t nil nil
                                        (car (rassoc (if alternativep
-                                                                                                                                                                                icicle-alternative-sort-comparer
-                                                                                                                  icicle-sort-comparer)
+                                                        icicle-alternative-sort-comparer
+                                                      icicle-sort-comparer)
                                                     orders))))))
                  ;; Apply chosen sort order.
                  (when (if alternativep icicle-alternative-sort-comparer icicle-sort-comparer)
@@ -333,11 +335,11 @@ overridden. The new sort order is applied once sorting is enabled."
                         (current-order-index (cl-position (icicle-current-sort-order alternativep)
                                                           order-names :test #'equal))
                         (previous-order-index (if current-order-index
-                                                                                                                                                                          (mod (- current-order-index 1) (length order-names))
-                                                                                                            (1- (length order-names))))
+                                                  (mod (- current-order-index 1) (length order-names))
+                                                (1- (length order-names))))
                         (next-order (nth previous-order-index order-names))
                         (preceding-order (if (> (length order-names) 1)
-                                                                                                                                                                     (nth (mod (- previous-order-index 1) (length order-names))
+                                             (nth (mod (- previous-order-index 1) (length order-names))
                                                   order-names)
                                            nil)))
                    (when (if alternativep icicle-alternative-sort-comparer icicle-sort-comparer)
@@ -359,7 +361,7 @@ overridden. The new sort order is applied once sorting is enabled."
            (icicle-propertize (concat next-order (and icicle-reverse-sort-p  ", REVERSED"))
                               'face 'icicle-msg-emphasis)
            (if preceding-order (format ".  Previous: %s" preceding-order) "")))
-                                                                    (when (fboundp 'completion--flush-all-sorted-completions)
+        (when (fboundp 'completion--flush-all-sorted-completions)
           (completion--flush-all-sorted-completions))))))
 
 (defun daselt-icicle-backward-cycle-incremental-completion () ; Consider binding to a suitable key in minibuffer.
@@ -414,9 +416,9 @@ This cycles among all possible values of the option in the reverse order."
   (interactive)
   (let ((buffer (get-buffer "*Completions*")))
     (if (not buffer)
-                                                                (message "No completions buffer found.")
-                                  (pop-to-buffer buffer)
-                                  (let ((avy-all-windows nil)
+        (message "No completions buffer found.")
+      (pop-to-buffer buffer)
+      (let ((avy-all-windows nil)
             (avy-goto-word-0-regexp "[^ \r\n\t]+"))
         (call-interactively #'avy-goto-word-0)
         (icicle-choose-completion)))))

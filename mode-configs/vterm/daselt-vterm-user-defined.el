@@ -1,0 +1,1 @@
+/home/alex/proj/d-ext/d-emacs/mode-configs/vterm/daselt-vterm-user-defined.del

@@ -1,0 +1,17 @@
+;;; vterm.deio --- EIEIO bindlist object  -*- lexical-binding: t; -*-
+;; Generated from /home/alex/proj/d-ext/d-emacs-eieio/mode-configs/vterm/vterm.dbl by convert-configs-to-eieio.el.
+
+(daselt-persistent-bindlist :form
+			    (((0 0 -6) function vterm-copy-mode)
+			     (("C-" 4 1 -2) lambda nil (interactive)
+			      (vterm-send "C-c")))
+			    :source-file
+			    "/home/alex/proj/d-ext/d-emacs-eieio/mode-configs/vterm/vterm.dbl")
+
+(daselt-persistent-bindlist :form
+			    (vterm-copy-mode-map
+			     ((0 0 -6) function vterm-copy-mode))
+			    :source-file
+			    "/home/alex/proj/d-ext/d-emacs-eieio/mode-configs/vterm/vterm.dbl")
+
+;;; vterm.deio ends here

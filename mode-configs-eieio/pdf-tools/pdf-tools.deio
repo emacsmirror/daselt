@@ -1,0 +1,107 @@
+;;; pdf-tools.deio --- EIEIO bindlist object  -*- lexical-binding: t; -*-
+;; Generated from /home/alex/proj/d-ext/d-emacs-eieio/mode-configs/pdf-tools/pdf-tools.dbl by convert-configs-to-eieio.el.
+
+(daselt-persistent-bindlist :form
+			    (pdf-view-mode-map
+			     ((1 -1 -5) function
+			      pdf-view-midnight-minor-mode)
+			     ((1 -1 -4) function
+			      pdf-view-position-to-register)
+			     ((1 -1 4) function
+			      pdf-view-jump-to-register)
+			     ((1 0 -4) function
+			      pdf-view-scroll-down-or-previous-page)
+			     ((1 0 -3) function
+			      daselt-pdf-view-scroll-chunk-up)
+			     ((1 0 -2) function image-backward-hscroll)
+			     ((1 0 -1) function pdf-isearch-occur)
+			     ((1 0 2) function image-forward-hscroll)
+			     ((1 0 3) function
+			      daselt-pdf-view-scroll-chunk-down)
+			     ((1 0 4) function
+			      pdf-view-scroll-up-or-next-page)
+			     ((1 1 -3) function
+			      pdf-view-kill-ring-save)
+			     ((1 1 -2) function
+			      pdf-view-fit-height-to-window)
+			     ((1 1 2) function
+			      pdf-view-fit-width-to-window)
+			     ((4 -1 -4) function pdf-view-goto-label)
+			     ((4 -1 4) function pdf-view-goto-page)
+			     ((4 0 -4) function org-noter)
+			     ((4 0 4) function pdf-view-rotate)
+			     ((6 0 -3) function pdf-view-shrink)
+			     ((6 0 -2) function
+			      daselt-backward-pdf-view-rotate)
+			     ((6 0 2) function pdf-view-rotate)
+			     ((6 0 3) function pdf-view-enlarge))
+			    :source-file
+			    "/home/alex/proj/d-ext/d-emacs-eieio/mode-configs/pdf-tools/pdf-tools.dbl")
+
+(daselt-persistent-bindlist :form
+			    (pdf-outline
+			     (pdf-outline-minor-mode-map ((1 0 -1))
+							 ((2 -1 4)
+							  function
+							  pdf-outline))
+			     (pdf-outline-buffer-mode-map
+			      ((1 -1 -1) function
+			       outline-backward-same-level)
+			      ((1 -1 1) function
+			       outline-forward-same-level)
+			      ((1 -1 4) function
+			       pdf-outline-follow-link)
+			      ((1 0 -3) function previous-line)
+			      ((1 0 -2) function hide-subtree)
+			      ((1 0 2) function show-subtree)
+			      ((1 0 3) function next-line)
+			      ((4 -1 -4) function outline-cycle-buffer)
+			      ((4 -1 4) function outline-cycle)
+			      ((4 0 -3) function
+			       pdf-outline-up-heading)
+			      ((4 0 -2) function
+			       pdf-outline-display-link)
+			      ((4 0 2) function
+			       pdf-outline-follow-link-and-quit)
+			      ((4 0 4) function pdf-outline-quit)))
+			    :source-file
+			    "/home/alex/proj/d-ext/d-emacs-eieio/mode-configs/pdf-tools/pdf-tools.dbl")
+
+(daselt-persistent-bindlist :form
+			    (pdf-history
+			     (pdf-history-minor-mode-map ((1 -1 4))
+							 ((1 0 3))
+							 ((2 -1 -4)
+							  function
+							  pdf-history-push)
+							 ((2 -1 4)
+							  function
+							  pdf-history-goto)
+							 ((2 0 -2)
+							  function
+							  pdf-history-backward)
+							 ((2 0 2)
+							  function
+							  pdf-history-forward)))
+			    :source-file
+			    "/home/alex/proj/d-ext/d-emacs-eieio/mode-configs/pdf-tools/pdf-tools.dbl")
+
+(daselt-persistent-bindlist :form
+			    (pdf-links
+			     (pdf-links-minor-mode-map
+			      ((4 -1 -2) function
+			       pdf-links-isearch-link)
+			      ((4 -1 2) function
+			       pdf-links-action-perform)))
+			    :source-file
+			    "/home/alex/proj/d-ext/d-emacs-eieio/mode-configs/pdf-tools/pdf-tools.dbl")
+
+(daselt-persistent-bindlist :form
+			    (pdf-isearch
+			     (pdf-isearch-active-mode-map
+			      (("C-" 1 0 1) function
+			       isearch-repeat-forward)))
+			    :source-file
+			    "/home/alex/proj/d-ext/d-emacs-eieio/mode-configs/pdf-tools/pdf-tools.dbl")
+
+;;; pdf-tools.deio ends here

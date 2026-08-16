@@ -1,0 +1,12 @@
+;;; vertico.dclo --- EIEIO constantlist object  -*- lexical-binding: t; -*-
+;; Generated from /home/alex/proj/d-ext/d-emacs-eieio/mode-configs/vertico/vertico.dcl by convert-configs-to-eieio.el.
+
+(daselt-persistent-constantlist :form
+				((vertico-quick1 car
+						 daselt-mode-quick-key-string-cons)
+				 (vertico-quick2 cdr
+						 daselt-mode-quick-key-string-cons))
+				:source-file
+				"/home/alex/proj/d-ext/d-emacs-eieio/mode-configs/vertico/vertico.dcl")
+
+;;; vertico.dclo ends here

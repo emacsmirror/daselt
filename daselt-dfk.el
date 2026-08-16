@@ -697,7 +697,7 @@ extension in FILENAME."
   (declare (ftype (function (list
                              ;; (list number) ; Compiler complains.
                              )
-                            (or void integer)))
+                            (or t integer)))
            (side-effect-free t))
   (daselt-base-reverse-alist-get
    coords

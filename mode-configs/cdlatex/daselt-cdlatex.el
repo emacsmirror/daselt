@@ -1,0 +1,1 @@
+/home/alex/proj/d-ext/d-emacs/mode-configs/cdlatex/daselt-cdlatex.del

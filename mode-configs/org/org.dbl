@@ -12,7 +12,8 @@
 ;;;;;; C-
 ;;;;;;; C-4
 ;;;;;;;; C-4--1
- (("C-" . (4 -1 2)) . #'org-todo)
+ (("C-" . (4 -1 2)) . #'org-insert-structure-template)
+ (("M-" . (4 -1 2)) . #'org-todo)
 
 ;;;;;;;; C-4-0
  (("C-" . (4 0 -4)) . #'org-previous-block)
@@ -47,7 +48,6 @@
  (("M-" . (4 -1 -3)) . #'org-footnote-action)
  (("M-" . (4 -1 -2)) . #'org-insert-drawer)
  (("M-" . (4 -1 2)) . #'org-insert-item)
- (("M-" . (4 -1 3)) . #'org-insert-structure-template)
  (("M-" . (4 -1 5)) . #'org-roam-buffer-toggle)
 
 ;;;;;;;; M-4-0

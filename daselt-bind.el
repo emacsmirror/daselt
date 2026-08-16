@@ -471,7 +471,7 @@ contains any other binding forms, or it is a `daselt-binding' EIEIO object."
   "Check if OBJ is a bindlist with a head and return it if it does.
 
 An element counts as a head if it isn't identified as a binding."
-  (declare (ftype (function (obj) t))
+  (declare (ftype (function (t) t))
            (pure t))
   (if (and (proper-list-p obj)
            (not (daselt-bind-p obj)))
@@ -1680,7 +1680,7 @@ bindlist is applied to is not loaded, application will throw an error."
 The binding value is evaluated and assigned to the corresponding keys.
 
 Bindings are translated if `daselt-bind-translate-keys' is set to t."
-  (declare (ftype (function (cons keymap)
+  (declare (ftype (function (cons t)
                             ;; void ; Compiler complains.
                             t)))
   (let* ((orig-binding-strings (daselt-bind-string binding daselt-bind-translate-keys t t))
@@ -1926,7 +1926,7 @@ modifiers of the layer."
   (declare (ftype (function (symbol number &rest list
                                     ;; (list integer) ; Compiler complains.
                                     )
-                            void)))
+                            t)))
   (interactive (append (list (intern (completing-read "Bindlist: " obarray
                                                       (lambda (symb)
                                                         (and (boundp symb)
@@ -2045,7 +2045,7 @@ automatically and you don't have to worry about it."
   (declare (ftype (function (string string string string &optional cons
                                     ;; (cons (list number) (list number)) ; Compiler complains.
                                     )
-                            void)))
+                            t)))
   (interactive (list (read-string "Bindlist regexp (leave empty to match all): ")
                      (read-string "Value regexp (leave empty to match all): ")
                      (read-string "Coordinate regexp (leave empty to match all): ")
@@ -2252,7 +2252,7 @@ Four formats are accepted:
 
 - Sections of `use-package' configurations of the form `:bind (CONSES)' or
 `:bind (:map MAP CONSES)'."
-  (declare (ftype (function (&optional boolean) void)))
+  (declare (ftype (function (&optional boolean) t)))
   (interactive (list (yes-or-no-p  "Convert prefixes to coordinates? ")))
   (let* ((parsefuns (daselt-base-filter-obarray
                      (lambda (symb)

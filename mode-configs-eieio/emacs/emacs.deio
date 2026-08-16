@@ -1,0 +1,364 @@
+;;; emacs.deio --- EIEIO bindlist object  -*- lexical-binding: t; -*-
+;; Generated from /home/alex/proj/d-ext/d-emacs-eieio/mode-configs/emacs/emacs.dbl by convert-configs-to-eieio.el.
+
+(daselt-persistent-bindlist :form
+			    (global-map
+			     (("C-" 1 0 -4) function
+			      scroll-down-command)
+			     (("C-" 1 0 4) function scroll-up-command)
+			     (("M-" 4 -1 2)))
+			    :source-file
+			    "/home/alex/proj/d-ext/d-emacs-eieio/mode-configs/emacs/emacs.dbl")
+
+(daselt-persistent-bindlist :form
+			    (edit-abbrevs-mode-map
+			     (("C-" 4 0 5) function
+			      abbrev-edit-save-buffer))
+			    :source-file
+			    "/home/alex/proj/d-ext/d-emacs-eieio/mode-configs/emacs/emacs.dbl")
+
+(daselt-persistent-bindlist :form
+			    (function-key-map
+			     ("<f7>" function
+			      event-apply-hyper-modifier)
+			     ((0 1 -7) function
+			      event-apply-alt-modifier)
+			     ((0 2 -1) function
+			      event-apply-meta-modifier)
+			     (("C-" 0 2 -1) function
+			      event-apply-super-modifier))
+			    :source-file
+			    "/home/alex/proj/d-ext/d-emacs-eieio/mode-configs/emacs/emacs.dbl")
+
+(daselt-persistent-bindlist :form
+			    (button-buffer-map
+			     ((2 0 -2) function backward-button)
+			     ((2 0 2) function forward-button))
+			    :source-file
+			    "/home/alex/proj/d-ext/d-emacs-eieio/mode-configs/emacs/emacs.dbl")
+
+(daselt-persistent-bindlist :form
+			    (special-mode-map
+			     ((1 -1 -4) function
+			      avy-act-follow-in-new-tab)
+			     ((1 -1 4) function avy-act-follow)
+			     ((1 0 -4) function scroll-down-command)
+			     ((1 0 -3) function
+			      daselt-scroll-chunk-down)
+			     ((1 0 3) function daselt-scroll-chunk-up)
+			     ((1 0 4) function scroll-up-command)
+			     ((1 1 -2) function revert-buffer)
+			     ((2 0 -4) function beginning-of-buffer)
+			     ((2 0 -1) function
+			      daselt-new-horizontal-window-and-buffer)
+			     ((2 0 1) function
+			      daselt-new-vertical-window-and-buffer)
+			     ((2 0 4) function end-of-buffer)
+			     ((4 0 -4) function
+			      avy-act-follow-in-new-horizontal-window)
+			     ((4 0 1) function quit-window)
+			     ((4 0 2) function avy-act--follow-or-open)
+			     ((4 0 4) function
+			      avy-act-follow-in-new-vertical-window))
+			    :source-file
+			    "/home/alex/proj/d-ext/d-emacs-eieio/mode-configs/emacs/emacs.dbl")
+
+(daselt-persistent-bindlist :form
+			    (help-map
+			     ((4 -1 3) function
+			      d-free-places-from-regexps)
+			     ((4 0 -3) function
+			      daselt-coords-draw-placevals-from-coordrx)
+			     ((4 0 -2) function
+			      daselt-coords-draw-keyboard-layer)
+			     ((4 0 2) function
+			      daselt-bind-draw-bindlist-layer)
+			     ((4 0 3) function
+			      daselt-bind-draw-bindings-from-regexps))
+			    :source-file
+			    "/home/alex/proj/d-ext/d-emacs-eieio/mode-configs/emacs/emacs.dbl")
+
+(daselt-persistent-bindlist :form
+			    (isearch-mode-map
+			     (("C-" 1 0 -4) function
+			      isearch-query-replace)
+			     (("C-" 1 0 -3) function
+			      isearch-ring-retreat)
+			     (("C-" 1 0 -1) function
+			      isearch-repeat-backward)
+			     (("C-" 1 0 1) function
+			      isearch-repeat-forward)
+			     (("C-" 1 0 3) function
+			      isearch-ring-advance)
+			     (("C-" 1 0 4) function
+			      isearch-query-replace-regexp)
+			     (("C-" 1 1 -3) function
+			      isearch-yank-word-or-char)
+			     (("C-" 1 1 2) function isearch-quote-char)
+			     (("C-" 2 0 -1) function isearch-occur)
+			     (("C-" 2 1 -3) function isearch-yank-kill)
+			     (("C-" 2 1 3) function
+			      isearch-printing-char)
+			     (("C-" 3 1 3) function
+			      isearch-xterm-paste)
+			     (("C-" 4 1 -3) function isearch-yank-word)
+			     (("C-" 4 1 3) function
+			      isearch-yank-pop-only)
+			     (("C-" 5 -1 -5) function
+			      isearchp-narrow-to-lazy-highlights)
+			     (("C-" 5 -1 -4) function
+			      isearchp-eval-sexp-and-insert)
+			     (("C-" 5 -1 -3) function
+			      isearchp-remove-failed-part)
+			     (("C-" 5 -1 2) function
+			      icicle-search-w-isearch-string)
+			     (("C-" 5 -1 4) function
+			      isearchp-init-edit)
+			     (("C-" 5 0 -5) function
+			      isearchp-retrieve-last-quit-search)
+			     (("C-" 5 0 -4) function
+			      icicle-isearch-complete)
+			     (("C-" 5 0 -2) function
+			      isearchp-property-backward)
+			     (("C-" 5 0 2) function
+			      isearchp-property-forward)
+			     (("C-" 5 0 5) function
+			      isearchp-open-recursive-edit)
+			     (("C-" 5 1 -3) function
+			      isearchp-yank-symbol-or-char)
+			     (("C-" 5 1 -3) function
+			      icicle-isearch-history-insert)
+			     (("C-" 5 1 2) function
+			      isearchp-act-on-demand)
+			     (("C-" 5 1 3) function
+			      icicle-insert-history-element)
+			     (("C-" 6 -1 -3) function isearchp-cleanup)
+			     (("C-" 6 0 -2) function
+			      isearchp-property-backward-regexp)
+			     (("C-" 6 0 2) function
+			      isearchp-property-forward-regexp)
+			     (("C-" 6 0 3) function goto-longest-line)
+			     (("C-" 6 1 -3) function
+			      isearchp-yank-sexp-symbol-or-char)
+			     (("C-" 7 1 -3) function
+			      isearchp-kill-ring-save)
+			     (("M-" 1 -1 -2) function
+			      isearch-toggle-specified-input-method)
+			     (("M-" 1 -1 2) function
+			      isearch-toggle-input-method)
+			     (("M-" 1 0 -5) function
+			      isearch-toggle-word)
+			     (("M-" 1 0 -1) function
+			      isearch-toggle-symbol)
+			     (("M-" 1 0 1) function
+			      isearch-toggle-invisible)
+			     (("M-" 1 0 5) function
+			      isearch-toggle-lax-whitespace)
+			     (("M-" 1 1 -2) function
+			      isearch-toggle-char-fold)
+			     (("M-" 1 1 2) function
+			      isearch-toggle-case-fold)
+			     (("M-" 2 -1 1) function
+			      isearch-toggle-regexp)
+			     (("M-" 5 -1 -4) function
+			      isearchp-toggle-literal-replacement)
+			     (("M-" 5 -1 -2) function
+			      isearchp-toggle-search-invisible)
+			     (("M-" 5 -1 2) function
+			      isearchp-toggle-regexp-quote-yank)
+			     (("M-" 5 -1 3) function
+			      isearchp-toggle-hiding-comments)
+			     (("M-" 5 -1 4) function
+			      isearchp-toggle-complementing-domain)
+			     (("M-" 5 -1 5) function
+			      isearchp-toggle-repeat-search-if-fail)
+			     (("M-" 5 0 -5) function
+			      isearchp-toggle-dimming-filter-failures)
+			     (("M-" 5 0 -4) function
+			      isearchp-toggle-ignoring-comments)
+			     (("M-" 5 0 -3) function
+			      isearchp-toggle-highlighting-regexp-groups)
+			     (("M-" 5 0 -2) function
+			      isearchp-toggle-lazy-highlight-cleanup)
+			     (("M-" 5 0 -1) function
+			      isearchp-toggle-regexp-quote-yank)
+			     (("M-" 5 0 1) function
+			      isearchp-toggle-highlighting-regexp-groups)
+			     (("M-" 5 0 2) function
+			      isearchp-toggle-lazy-highlight-full-buffer)
+			     (("M-" 5 0 3) function
+			      isearchp-cycle-mismatch-removal)
+			     (("M-" 5 0 4) function
+			      isearchp-toggle-dimming-outside-search-area)
+			     (("M-" 5 0 5) function
+			      isearchp-toggle-option-toggle)
+			     (("M-" 5 1 -4) function
+			      isearchp-toggle-showing-filter-prompt-prefixes)
+			     (("M-" 5 1 -3) function
+			      isearchp-toggle-region-restriction)
+			     (("M-" 5 1 -2) function
+			      isearchp-toggle-limit-match-numbers-to-region)
+			     (("M-" 5 1 2) function
+			      isearchp-toggle-showing-match-number)
+			     (("M-" 5 1 3) function
+			      isearchp-toggle-region-deactivation)
+			     (("M-" 5 1 4) function
+			      isearchp-toggle-auto-keep-filter-predicate)
+			     (("M-" 5 1 5) function
+			      isearchp-toggle-set-region)
+			     (("s-" 1 1 -3) function
+			      isearch-yank-secondary)
+			     (("s-" 5 1 -3) function
+			      isearchp-yank-line)
+			     (("s-" 6 1 -3) function
+			      isearchp-yank-through-rec-edit-move)
+			     (("s-C-" 5 1 -3) function
+			      isearchp-yank-through-key-move)
+			     (("s-C-" 5 1 3) function
+			      isearchp-retrieve-last-quit-search)
+			     (("s-C-" 6 1 -3) function
+			      isearchp-yank-through-new-match))
+			    :source-file
+			    "/home/alex/proj/d-ext/d-emacs-eieio/mode-configs/emacs/emacs.dbl")
+
+(daselt-persistent-bindlist :form
+			    (minibuffer-local-map
+			     ((0 0 -6) function cdlatex-math-symbol)
+			     ((8 0 -5) function
+			      daselt-latex-insert-normpair-yas-snippet)
+			     ((8 0 5) function
+			      daselt-latex-insert-othernormpair-yas-snippet)
+			     (("C-" 0 -2 -4) function
+			      cdlatex-math-modify)
+			     (("C-" 1 0 2) function
+			      daselt-move-right-or-exit)
+			     (("C-" 7 0 -3) function
+			      previous-history-element)
+			     (("C-" 7 0 -1) function
+			      previous-matching-history-element)
+			     (("C-" 7 0 1) function
+			      next-matching-history-element)
+			     (("C-" 7 0 2) function
+			      minibuffer-complete-and-exit)
+			     (("C-" 7 0 3) function
+			      next-history-element)
+			     (("s-" 4 0 -1) function
+			      minibuffer-complete-history)
+			     (("s-" 4 0 1) function
+			      minibuffer-complete-defaults))
+			    :source-file
+			    "/home/alex/proj/d-ext/d-emacs-eieio/mode-configs/emacs/emacs.dbl")
+
+(daselt-persistent-bindlist :form
+			    (minibuffer-local-isearch-map
+			     (("C-" 4 0 2) function
+			      isearch-complete-edit)
+			     (("C-" 4 1 2) function
+			      isearch-yank-char-in-minibuffer)
+			     (("s-C-" 4 0 -4) function
+			      isearch-reverse-exit-minibuffer)
+			     (("s-C-" 4 0 4) function
+			      isearch-forward-exit-minibuffer))
+			    :source-file
+			    "/home/alex/proj/d-ext/d-emacs-eieio/mode-configs/emacs/emacs.dbl")
+
+(daselt-persistent-bindlist :form
+			    (query-replace-map
+			     ((1 0 -2) function skip)
+			     ((1 0 2) function act)
+			     ((4 0 4) function exit)
+			     (("C-" 1 0 -2) function skip)
+			     (("C-" 1 0 2) function act))
+			    :source-file
+			    "/home/alex/proj/d-ext/d-emacs-eieio/mode-configs/emacs/emacs.dbl")
+
+(daselt-persistent-bindlist :form
+			    (widget-keymap
+			     ((1 0 -2) function widget-backward)
+			     ((1 0 2) function widget-forward)
+			     ((4 0 -1) function bury-buffer)
+			     ((4 0 2) function widget-button-press))
+			    :source-file
+			    "/home/alex/proj/d-ext/d-emacs-eieio/mode-configs/emacs/emacs.dbl")
+
+(daselt-persistent-bindlist :form
+			    (rect
+			     (rectangle-mark-mode-map
+			      ((1 -1 -3) function delete-rectangle)
+			      ((1 -1 -2) function
+			       rectangle-exchange-point-and-mark)
+			      ((1 -1 2) function clear-rectangle)
+			      ((1 0 -3) function replace-rectangle)
+			      ((1 0 -2) function string-rectangle)
+			      ((1 0 -1) function open-rectangle)
+			      ((1 0 1) function close-rectangle)
+			      ((1 0 2) function
+			       string-insert-rectangle)
+			      ((1 1 -3) function
+			       copy-rectangle-as-kill)
+			      ((1 1 3) function yank-rectangle)
+			      ((2 1 -3) function kill-rectangle)
+			      ((5 1 -3) function
+			       copy-rectangle-to-register)))
+			    :source-file
+			    "/home/alex/proj/d-ext/d-emacs-eieio/mode-configs/emacs/emacs.dbl")
+
+(daselt-persistent-bindlist :form
+			    (prog-mode-map
+			     ((5 -1 4) function
+			      daselt-mode-insert-lambda-string)
+			     (("C-" 4 -1 -4) function hs-hide-block)
+			     (("C-" 4 -1 4) function hs-show-block))
+			    :source-file
+			    "/home/alex/proj/d-ext/d-emacs-eieio/mode-configs/emacs/emacs.dbl")
+
+(daselt-persistent-bindlist :form
+			    (emacs-lisp-mode-map
+			     (("M-" 4 -1 -4) function
+			      daselt-base-fill-docstrings-in-buffer)
+			     (("M-" 4 -1 -3) function
+			      daselt-generate-declare-function)
+			     (("M-" 4 -1 2) function
+			      emacs-lisp-macroexpand)
+			     (("M-" 4 -1 3) function
+			      daselt-generate-variable-definition)
+			     (("M-" 4 -1 4) function
+			      daselt-base-fill-current-docstring)
+			     (("M-" 4 1 -2) function
+			      elisp-byte-compile-buffer)
+			     (("M-" 4 1 2) function
+			      emacs-lisp-native-compile)
+			     (("M-C-" 4 1 2) function
+			      emacs-lisp-native-compile-and-load))
+			    :source-file
+			    "/home/alex/proj/d-ext/d-emacs-eieio/mode-configs/emacs/emacs.dbl")
+
+(daselt-persistent-bindlist :form
+			    (custom-mode-map
+			     ((4 0 4) function Custom-buffer-done))
+			    :source-file
+			    "/home/alex/proj/d-ext/d-emacs-eieio/mode-configs/emacs/emacs.dbl")
+
+(daselt-persistent-bindlist :form
+			    (debug
+			     (debugger-mode-map
+			      ((1 -1 -4) function
+			       debugger-eval-expression)
+			      ((1 -1 3) function debugger-jump)
+			      ((1 -1 4) function
+			       debugger-list-functions)
+			      ((1 0 -4) function debugger-return-value)
+			      ((1 0 -3) function
+			       backtrace-backward-frame)
+			      ((1 0 1) function debugger-continue)
+			      ((1 0 2) function debugger-step-through)
+			      ((1 0 3) function
+			       backtrace-forward-frame)
+			      ((1 1 -2) function debugger-frame-clear)
+			      ((1 1 0) function
+			       backtrace-toggle-locals)
+			      ((4 0 4) function debugger-quit)))
+			    :source-file
+			    "/home/alex/proj/d-ext/d-emacs-eieio/mode-configs/emacs/emacs.dbl")
+
+;;; emacs.deio ends here

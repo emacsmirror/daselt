@@ -1,0 +1,25 @@
+;;; undo-tree.deio --- EIEIO bindlist object  -*- lexical-binding: t; -*-
+;; Generated from /home/alex/proj/d-ext/d-emacs-eieio/mode-configs/undo-tree/undo-tree.dbl by convert-configs-to-eieio.el.
+
+(daselt-persistent-bindlist :form
+			    (undo-tree-visualizer-mode-map
+			     ((1 0 -3) function
+			      undo-tree-visualize-undo)
+			     ((1 0 -2) function
+			      undo-tree-visualize-switch-branch-left)
+			     ((1 0 2) function
+			      undo-tree-visualize-switch-branch-right)
+			     ((1 0 3) function
+			      undo-tree-visualize-redo)
+			     (("C-" 1 0 -3) function
+			      undo-tree-visualize-undo)
+			     (("C-" 1 0 -2) function
+			      undo-tree-visualize-switch-branch-left)
+			     (("C-" 1 0 2) function
+			      undo-tree-visualize-switch-branch-right)
+			     (("C-" 1 0 3) function
+			      undo-tree-visualize-redo))
+			    :source-file
+			    "/home/alex/proj/d-ext/d-emacs-eieio/mode-configs/undo-tree/undo-tree.dbl")
+
+;;; undo-tree.deio ends here

@@ -1,0 +1,21 @@
+;;; xref.deio --- EIEIO bindlist object  -*- lexical-binding: t; -*-
+;; Generated from /home/alex/proj/d-ext/d-emacs-eieio/mode-configs/xref/xref.dbl by convert-configs-to-eieio.el.
+
+(daselt-persistent-bindlist :form
+			    (xref--xref-buffer-mode-map
+			     ((4 0 -4) function xref-prev-group)
+			     ((4 0 -3) function xref-prev-line)
+			     ((4 0 -2) function
+			      xref-show-location-at-point)
+			     ((4 0 1) function
+			      xref-query-replace-in-results)
+			     ((4 0 2) function xref-goto-xref)
+			     ((4 0 3) function xref-next-line)
+			     ((4 0 4) function xref-next-group)
+			     ((4 1 -2) function
+			      xref-quit-and-pop-marker-stack)
+			     ((4 1 2) function xref-quit-and-goto-xref))
+			    :source-file
+			    "/home/alex/proj/d-ext/d-emacs-eieio/mode-configs/xref/xref.dbl")
+
+;;; xref.deio ends here

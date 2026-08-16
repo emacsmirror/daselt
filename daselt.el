@@ -68,8 +68,8 @@
 ;;; Code:
 
 (defconst daselt-emacs-dir
-  (file-name-directory (or load-file-name (buffer-file-name)))
-  "Directory Daselt's Emacs component is installed in.")
+      (file-name-directory (or load-file-name (buffer-file-name)))
+      "Directory Daselt's Emacs component is installed in.")
 
 ;; Put here so it loads outside of daselt-stump.el
 (defgroup daselt-stump

@@ -153,7 +153,7 @@ This function does not include the full path or trailing slashes in the result."
   "Return the names of definitions in FILENAME, listed by definition type.
 
 Works for definition types in `daselt-base-definition-types-list'."
-  (declare (ftype (function (string) void)))
+  (declare (ftype (function (string) t)))
   (let ((buf (current-buffer)))
     (set-buffer (find-file-noselect filename))
     (prog1 (remq nil (mapcar (lambda (deftype)
@@ -199,7 +199,7 @@ PROPERTIES is t, read without properties."
 
 The text currently in the region is deleted, and ARG is inserted at the end of
 the selection."
-  (declare (ftype (function (string) void)))
+  (declare (ftype (function (string) t)))
   (let* ((beg (region-beginning))
          (end (region-end)))
     (goto-char end)
@@ -430,7 +430,7 @@ effects."
   "Return the ending position of the sexp beginning at BEG.
 
 If BEG is not given, it is set using `point'."
-  (declare (ftype (function (&optional integer) void)))
+  (declare (ftype (function (&optional integer) t)))
   (let ((beg (or beg (point))))
     (save-excursion
       (goto-char beg)
@@ -457,7 +457,7 @@ This function modifies instances of the defined regex patterns."
 
 (defun daselt-base-remove-surrounding-brackets (str)
   "Remove the initial and final bracket in STR."
-  (declare (ftype (function (str) str))
+  (declare (ftype (function (string) string))
            (pure t))
   (let ((inibrapos (string-search "\(" str))
         (finbrapos (- (string-search "\)" (reverse str)))))
@@ -505,7 +505,7 @@ Make the result a symbol."
 
 Works for definitions in `daselt-base-definition-types-list'."
   (declare
-   (ftype (function () (or number boo)))
+   (ftype (function () (or number boolean)))
    (side-effect-free nil))
   (beginning-of-defun)
   (let ((end (save-excursion
@@ -607,7 +607,7 @@ thus marking a line other than the one point was originally in."
 
 (defun daselt-base-generate-newlines (k)
   "Generate a string containing K newlines."
-  (declare (ftype (function (integer) void))
+  (declare (ftype (function (integer) t))
            (pure t))
   (cl-loop for i from 1 to k
            concat "\n"))
@@ -1339,7 +1339,7 @@ Unlike normal `search-forward', `daselt-base-search-at-line-start' returns nil
 if no match is found and does not cause an error.
 
 If WITHCOMMENTS is t, also include occurences that are commented out."
-  (declare (ftype (function (string &optional boolean) void)))
+  (declare (ftype (function (string &optional boolean) t)))
   (interactive "MSearch for string: ")
   (re-search-forward (rx-to-string
                       (remq nil `(: line-start

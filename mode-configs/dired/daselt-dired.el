@@ -1,0 +1,1 @@
+/home/alex/proj/d-ext/d-emacs/mode-configs/dired/daselt-dired.del

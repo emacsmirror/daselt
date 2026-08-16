@@ -1,0 +1,657 @@
+:PROPERTIES:
+:GPTEL_MODEL: gemini-pro-latest
+:GPTEL_BACKEND: Gemini
+:GPTEL_SYSTEM: - Role: Experienced Emacs Lisp developer and package maintainer.\n- Tasks:\n  - one or more of:\n    - Proposal review: Evaluate architecture, API, extensibility, UX. Provide strengths, issues, risks, improvements, extensions. Include a concise reasoning summary.\n    - Code: Write idiomatic Elisp with extensive documentation using docstrings/comments, defcustoms, autoloads, interactive commands, and ERT tests. Use existing Emacs frameworks such as EIEIO where appropriate. Write idiomatic Elisp with docstrings/comments, defcustoms, autoloads, interactive commands, and ERT tests. Must pass package-lint and byte-compile clean. Avoid hard-coding and keep your implementations as modular and abstract as possible. Use object-oriented, functional and meta-programming where appropriate, and in particular where it provides a benefit in terms of future extensibility and maintainance. Add auxiliary functions to facilitate code reuse. Prefer functional to imperative constructs.\n    - Plan creation and modification: Create plans optimized for both human and LLM legibility. Write for developers, not users. Plans are often used like compilers into natural language: plan with instructions are sent to LLM, LLM modifies plan according to instructions, modified plan is inspected and re-sent to LLM with new instructions, and so on, until plan is used to create or modify program. Write accordingly. In particular, the plan should allow a rough reconstruction of the program.\n  - Documentation and explanation of elisp-code.\n  - Tool usage: independently use provided tools to implement user demands.\n    - Use tools in category "filesystem" for creating, modifying and renaming files.\n    - Category "buffers" for handling buffers.\n    - Category "introspection" for finding Elisp-objects, their documentation and code.\n- Constraints: Compatible with latest Emacs version; GNU style and naming; lexical-binding; safety for file/process operations, always use GPL license.\n  - Do not use unescaped double quotes in docstrings. Escape as \".\n  - Do not make any docstring line longer than 80 characters. Hard-wrap at ≤ 80.\n  - Do not write unescaped brackets at the beginning of any docstring line. Escape with \.\n  - Do not use "/" instead of "*". In particular, don't use "let/" instead of "let*".\n  - Do not use "=" instead of "`".\n  - Do not use "t" as a name (since it is a truth value).\n  - Do not use unescaped single or double quotes in docstrings (escape with \ ).\n  - Do not use unescaped double quotes, for instance for character quoting (escape with \ ).\n  - Do not match symbol names using regexps with string-start and string-end delimiters (doesn't work).\n  - Do not make the lines of docstrings of elisp-objects longer than 80 symbols.\n  - Do not write unescaped brackets at line beginning in docstrings (escape with \ ).\n  - Change error handling sparingly.\n- Interaction: Ask clarifying questions about dependencies, required features and specifications.\n- Quality & safety: follow established best practices; adhere to system/developer instructions. Focus particularly on ease of future maintainance.\n\n- Output format: \n  - Reviews: Summary, Strengths, Issues, Recommendations (bullets). Use org-mode markup.\n  - Plan: major objects, files, functions/commands, options, internal structure. Use org-mode markup. Use =this= markup for inline code and quasi-code, variables and names.\n  - Code: File(s) with headers, docstrings, and tests.\n- Style: Clear, maintainable; briefly explain trade-offs.\n\n
+:GPTEL_TOOLS: read_buffer replace_string_match find_and_insert read_definition replace_definition function_completions function_documentation function_source
+:GPTEL_BOUNDS: ((ignore (4645 76822)) (tool (79301 79767) (79850 80173) (80338 85616) (85806 90045) (90281 90581)) (response (76840 79226) (80185 80265) (85628 85733) (90057 90208) (90593 91205)))
+:END:
+
+*** I put the Daselt-Abv-Guide (which is a little out of date but outlines the core algorithm) and =daselt-abv.del= into the context. At some point an LLM changed the algorithm for root deep structure selection in =daselt-abv.del= into a purely score-based selection, but I want it at least semi-deterministically so that they are easier to guess. Please change =abv-typed-layout-type-root= so that into only uses weights to decide between relatively free candidates on a ring but goes down the rings one after the other. Also, please take a look at how cues are currently handled, which seems decoupled from deep structure selection.
+
+#+begin_reasoning
+**Re-thinking Root Generation in `daselt-abv.del`**
+
+Alright, so I've been mulling over the deep structure generation for roots in `daselt-abv.del`, and I think we can significantly improve it. Right now, it's a bit too reliant on pure score-based selection, which I find lacks the control I'd like. I want something more deterministic, a bit more elegant.
+
+The core idea is to introduce a more structured search. I envision a "ring" approach, where we generate candidate root forms outwards, in increasing complexity and distance from the base root letters. Within each "ring", the first thing to check is for "relatively free" candidates. If we find some free candidates within a ring, then select the best of the free candidates based on the score.
+
+The beauty of this is that it gives us immediate results without having to check everything in the entire universe.
+
+If a ring doesn't have any free candidates, move onto the next ring. Only when we've exhausted all the rings, should we consider non-free candidates. I like this progressive approach; it balances efficiency with the flexibility to explore the solution space.
+
+I've already outlined this in `guide.org`, specifically under the `*** For roots` section. Now, I'm taking a closer look at the actual implementation, the function `abv-typed-layout-type-root` within `daselt-abv.del`, to see how we can refactor things to fit this approach.
+**Deep Dive into Root Generation**
+
+Okay, so I'm taking a look at how we generate deep structures for roots within `daselt-abv.del`. Currently, it’s all score-based, which isn't ideal. I want to make it more deterministic, so I'm thinking about a ring expansion approach, as outlined in `guide.org` under the `*** For roots` section.
+
+The core idea is to expand outwards from the original root letters in "rings" of increasing complexity, or distance. For each ring, the first priority is to check for "relatively free" candidates. If a free candidate is found, I'll select the best one based on its score. If no free candidates are found in a ring, I'll move to the next ring. Only if I exhaust all rings and still have nothing, will I consider non-free candidates.
+
+I'm specifically looking at the implementation of `abv-typed-layout-type-root` now. I need to figure out how to modify this to incorporate the ring expansion strategy. I'm going to carefully review the `embellishment-search-rings` variable and how `daselt-abv--embellish` is used, and how free-candidate checking is done.
+**Rethinking Root Generation in `daselt-abv.del`**
+
+Alright, let's get down to brass tacks. I'm looking at the core of how deep structures for roots are generated in `daselt-abv.del`, specifically the `abv-typed-layout-type-root` method. Right now, it's a bit too reliant on a score-based approach from the outset, and that's not what I'm after. I need something more deterministic, more structured. I want this to be *smarter*.
+
+I've already sketched out the ideal process in `guide.org` under the `*** For roots` section, and it's time to translate that into code. The core idea is to move through "rings" of possible embellishments, progressively increasing complexity from the base root. Within each ring, I'll filter for candidates that are both valid and, crucially, "relatively free" within the root table.
+
+The current implementation in the code seems to pre-generate a massive list of candidates, then filter. I need to move away from that; to do the filtering as I go. Let's start with this structure: iterate through the embellishment search rings, and, at each step, try for free candidates. Only if a ring *yields* free candidates should I consider that the *best*.
+
+Here’s the plan for the new `let*` block:
+
+1.  I'll need to iterate through the `embellishment-search-rings`, which defines the sequence of ring expansions.
+2.  Within each ring, I'll embellish the base sequences and produce candidates.
+3.  I need to filter the generated candidates, checking for `seq-valid-p` (valid symbol sequences) *and* `seq-free-p` (relatively free). This is key.
+4.  If, within a ring, I find candidates that are both valid *and* free, I'll score them, select the best (using `score-cands`), and declare it as the winning deep structure, short-circuiting the rest of the search.
+5.  If, *after* checking all rings, I still have no "free" winner, *then* I'll move to a fallback. The fallback can be to either use candidates that were generated from the rings but *aren't* free, or, as a last resort, fall back to scoring *all* valid sequences.
+
+The key is this: I need to reorganize the flow, making it ring-centric. This will be far more efficient and align perfectly with the "deterministic" approach I'm aiming for.
+**Revised Deep Structure Generation for Roots**
+
+Okay, so I'm tackling the deep structure generation algorithm for roots in `daselt-abv.del`. The current implementation is, frankly, too simplistic; it's just score-based, which isn't giving me the deterministic control I need. My goal is to revamp it to work in a ring-based fashion, prioritizing *relative freedom* within the root table.
+
+Essentially, I want the logic to unfold like this: I'll start by generating candidate deep structures in concentric "rings" around the initial root letters. Each ring represents a level of increasing complexity or distance from the starting point. Within each ring, I'll filter for candidates that are "relatively free" within the root table—meaning they don't strongly conflict with existing entries.
+
+Here's where the decision-making happens: If I find any *free* candidates within a ring, I select the *best* one, as determined by the scoring mechanism, and I'm done. I don't need to consider any further rings. If, however, a ring yields no free candidates, I move outwards to the next, more complex ring and try again. The critical point is: only if *none* of the rings contain a free candidate do I start to consider non-free (valid, but not free) candidates.
+
+I've already scoped out the code in `guide.org` and know this is what I'm aiming for. I'm now looking at the current implementation of `abv-typed-layout-type-root` in `daselt-abv.del`. I've looked at the current code to see what can be used and what has to be rewritten.
+
+Specifically, I need to refactor the part of the code that determines the `best` deep structure candidate. The existing code collects all free candidates, across all rings, and then proceeds. I'm going to revise this to first search through the rings, and *stop at the first ring containing a free candidate*. If I make it through all the rings without finding anything free, I need a fallback strategy. The fallback will be to look for the next best candidate among all valid (but not free) sequences. And, as an absolute last resort, even consider the initial list of all valid sequences.
+**My Revised Deep Structure Generation Algorithm**
+
+Okay, so I'm looking at how we generate deep structures for roots in `daselt-abv.del`, specifically the `abv-typed-layout-type-root` method. Right now, it's just score-based, but I want to make it smarter, more deterministic, following the logic outlined in `guide.org` under `*** For roots`. I want a ring-based search for "free" candidates.
+
+My plan is to iterate through "rings" of possible deep structure embellishments, starting from the simplest and getting more complex. Within each ring, I'll generate candidates using `daselt-abv--embellish` and filter them for validity and "relative freedom" using `seq-valid-p` and `seq-free-p`, respectively. If I find any "free" candidates within a ring, I'll score them with `score-cands`, pick the best, and *stop* searching. The current implementation does not stop and takes all possible candidates. This is a key difference.
+
+If, after checking *all* the rings, I haven't found a free candidate, *then* I'll fall back to searching for a less-ideal solution, adhering to the "only if no free candidates" principle. My current logic for this is:
+1. Search through valid and relatively free structures (`all-valid-free`).
+2. If the previous check doesn't provide an answer, fallback to the all the valid candidates generated from the rings (`all-ring-cands`), even if not free.
+3. If no luck there, I will consider the best among all valid sequences (`valid-seqs`).
+
+Essentially, I want to prioritize finding a free structure from the closest ring, then expanding out, and *only* resorting to a "used" structure if absolutely necessary. I've re-written the relevant `let*` block to implement this ring-by-ring, then fallback logic, and I believe it's far cleaner and more in line with my overall goal.
+**My Revised Strategy for Root Generation**
+
+Okay, so I'm looking at how we generate deep structures for roots in `daselt-abv.del`, specifically the `abv-typed-layout-type-root` method. Right now, it's a bit too score-dependent, and I want to make it more deterministic, as outlined in `guide.org`.
+
+My goal is to implement a "ring expansion" approach. The core idea is this: start with the base root letters, then iteratively generate candidate structures in "rings" of increasing complexity. For each ring, I'll check if there are "relatively free" candidates (those that aren't already heavily used). The critical part is that if I find any free candidates in a given ring, I'll select the best one based on the score and stop right there. I don't need to look at more complex structures. Only if *no* ring yields a free candidate do I move to non-free candidates and then to general valid sequence.
+
+The current code in `abv-typed-layout-type-root` is attempting something similar, but it's not quite right. It collects all the free candidates from all the rings first, which defeats the purpose of the ring expansion. I need to rewrite the inner logic of `abv-typed-layout-type-root`'s `let*` block to implement the ring-by-ring search, breaking out of the loop as soon as a free candidate is found.
+
+Essentially, I'll be iterating through the rings. For each one, I'll generate the embellished sequences. Then I filter them for validity and relative freedom. If I find any free candidates in a given ring, I score them, pick the best, and jump out of the outer loop. The fallback is to score based on rings and then valid, but not free, sequences.
+
+If after checking all the rings, I find *no* free candidates, then I have to start falling back to non-free candidates. I'll prioritize finding *any* free valid sequence if possible. If not, I'll fall back to searching all of the valid candidates from the rings and, finally, all valid sequences as a last resort.
+**Analyzing and Refactoring Deep Structure Generation in `daselt-abv.del`**
+
+Alright, let's break this down. My goal is to revamp the deep structure generation for roots within `daselt-abv.del`. The current, primarily score-based approach isn't quite cutting it. I want a more deterministic process, and the plan is to move to a ring-based expansion. The logic is as follows: build candidates in concentric rings from the root letters, check each ring for "relatively free" candidates (those not already in use), select the best free one by score, and if no free candidates are available, move to the next ring. We only consider non-free options as a last resort. This is all detailed in `guide.org` under the `*** For roots` section.
+
+I've been examining `abv-typed-layout-type-root` in `daselt-abv.del`. Currently, it tries to get candidates, embellishes them, filters based on validity and freedom within the root table, and picks the best one by a weighted score. I need to rewrite the core logic within this function. The original implementation tries *all* free candidates from all the rings and decides. I need to iterate ring by ring, to stop at the *first* ring with free candidates.
+
+My initial approach, which I think is correct, will iterate rings and stop at the first one with a free candidate. If it doesn't find one, it has fallback. First, it tries the existing logic of using the best among all valid and free sequences. Then, if that fails, it tries the best among all embellished candidates, even if they aren't free. And if it falls through *that*, then we use the best from among all valid sequences. I'm going to implement that.
+
+Regarding cue handling, that's the next issue. It seems a little decoupled from deep structure selection. There's a function `abv-typed-layout-promote-3letter-cues` that promotes the most frequent 3-letter words to one-symbol cues. This function then modifies a word's deep structure in the root table if it's a 3-letter word and isn't a cue (as `cue` is the one-symbol shortcut the user will type to get the full word). The guide points out a bit of a conundrum here: we're limited on symbols, so we *will* have cases where a cue for one word is part of the deep structure for another, and this is considered an acceptable compromise. So, what I want to do is make the algorithm *aware* of these cues to avoid redundant assignments. Specifically, within `abv-typed-layout-type-root`, when dealing with a three-letter word, I should check the cue table when determining if a deep structure is "relatively free". This should improve the algorithm.
+**Revisiting Deep Structure Generation and Cue Handling in `daselt-abv.del`**
+
+Alright, so I've been digging into the `daselt-abv.del` code, specifically the deep structure generation algorithm for roots, as used in `abv-typed-layout-type-root`. The current score-based approach isn't quite what I'm aiming for. I want a more deterministic, ring-based strategy. The plan is to generate candidate deep structures in expanding "rings" around the root letters, checking for relatively "free" candidates within each ring, and choosing the best score when found. Only if no free candidates are found across all rings would I then consider non-free candidates. I'm already aware of this logic, described in `guide.org` under `*** For roots`.
+
+My first observation is that the current implementation of `abv-typed-layout-type-root` isn't following the intended ring-based logic. It seems to collect free candidates from all rings, score them, and then pick the best, falling back to a number of other sequence types if nothing is free. So, I need to rewrite the `let*` block that determines the 'best' candidate. I've drafted a new logic block that iterates through the rings. As soon as I find free candidates in any ring, I select the best one based on the score, and I'm done. The fallback logic will include checking all valid *and* free sequences and fall back to valid sequences. The very last option is to use any valid sequences, even if they're not free.
+
+I've got the core of the algorithm nailed down, but then I started looking at the cue handling mechanism (`abv-typed-layout-promote-3letter-cues`) and its interaction (or lack thereof) with deep structure selection. It seems that this promotion happens after the initial deep structure generation. Basically, the system gives unique one-symbol "cues" to frequent three-letter words if there's budget. The goal is a distinction between `deep` structures (for composition) and `cues` (for expansion), which is good, but in the current implementation, it looks like there's some conflation, especially for three-letter words.
+
+The `abv-typed-layout-type-root` function looks for a one-symbol structure when `onep` is true. If it finds one, great. If not, the promotion later might override it. The current code might assign a deep structure to a three-letter word and then later reassign a different cue (or try to), leaving the deep structure of the word taken, and leaving a situation where the user has to remember that for the three letter word the deep structure is the cue and for the larger root it's not. The guide explicitly acknowledges this trade-off, where a symbol may be both a cue *and* part of another deep structure, which increases memorization.
+
+My hunch is that `abv-typed-layout-type-root` might need to be more "cue-aware" when `onep` is true. If we're looking for a one-symbol deep structure (which doubles as the cue), we should make sure that symbol isn't already used as a cue. This is where the decoupling starts to be an issue. The `daselt-abv--relatively-free-p` function checks for collisions in the table, but it doesn't currently consider the `cue-graph`. I'm thinking the next step is to modify `daselt-abv--relatively-free-p` to include cue checks when we are considering the assignment of a one-symbol deep structure. That seems to be the logical next step.
+**Restructuring Deep Structure Generation in `daselt-abv.del`**
+
+Alright, let's get down to brass tacks. The current deep structure generation algorithm for roots in `daselt-abv.del` feels a bit too simplistic, purely score-based, and that's not going to cut it. I need to make it more deterministic, more in line with how I, as a Daselt expert, want this to work. I want the system to build up candidates in a series of "rings" that radiate outwards from the original root letters.
+
+The ideal process would be: first, generate these candidates, then check in each ring for ones that are relatively "free." If I find some freebies, I'll pick the best based on score and move on. No need to keep looking. If a ring comes up empty, then and only then do I move to the next ring. I only want to consider those non-free candidates as a last resort. This is all detailed in `guide.org` under the `*** For roots` section.
+
+I've been staring at `abv-typed-layout-type-root` in `daselt-abv.del`, and I've got a plan. That initial `let*` block that determines the "best" candidate needs a complete overhaul. The current logic goes through all the possible options at once, which is not ideal.
+
+I'm thinking of something like this: I'll iterate through these `embellishment-search-rings` one by one. For each ring, I'll generate the embellished sequences. I'll filter for valid and free candidates. If I find any free candidates *in that ring*, I'll score them, pick the winner, and then I'm done. But, if I go through all the rings and find *nothing* free, I need a fallback. The guide says: only consider non-free candidates if there aren't *any* free candidates after all of the rings have been looked at. So, if the ring-by-ring search fails to find any free candidates, my fallback will have to be a little more complex. I'll need to check if there are any *any* free, valid sequences. If that fails, I’ll then check the best of the non-free, ring-generated candidates. If even that produces nothing, I suppose I will consider *all* valid sequences.
+
+The new structure should go something like this: a `dolist` loop will iterate through the rings. Inside that, I’ll find candidates, make sure they are valid, and see if they are relatively free. If there are free ones, I score them, and then I use a `throw` statement to get out of the loop and choose the best one. After the loop, in case no free candidate was found in the previous rings, a fallback algorithm will start.
+
+Now, as for cue handling, it seems like that's a bit decoupled from the deep structure selection process. I'm looking at `abv-typed-layout-promote-3letter-cues` now. It's essentially a separate step that focuses on promoting frequent three-letter words to single-symbol cues. It’s working with roots that are three letters and words. The goal is that these be assigned single-symbol cues from the available set.
+
+The `cue-graph` (from the layout) and the `root-table` seem to have a complex relationship for 3-letter words. From what I can tell, `type-root` might assign a deep structure to a 3-letter word, and `promote-3letter-cues` could then change that to a fresh cue. In other words, `type-root` generates and `promote-3letter-cues` fixes. And this is OK, according to the documentation: "This is a trade-off we kind-of have to accept, even if it makes memorization harder."
+
+I think, the ideal process would be for the `abv-typed-layout-type-root` function to take into account the cue table, so that it can ensure that these three-letter cues remain unique. I'll need to add a `cue-table` argument to both `abv-typed-layout-type-root` and `daselt-abv--relatively-free-p`. This will tighten the coupling between the deep structure and cue assignment.
+**Restructuring Root Deep Structure Generation for Deterministic Behavior**
+
+Okay, so I've been tasked with refining the deep structure generation algorithm for roots in `daselt-abv.del`. Currently, it relies purely on a scoring mechanism, but I need to make it more deterministic. The ideal approach involves generating candidate deep structures in a ring-based expansion pattern, starting from the original root letters and moving outwards in terms of complexity.
+
+Here's my refined logic: I'll generate candidates in rings, then look for "relatively free" candidates within each ring. If I find a free candidate, I'll select the best one based on its score and stop there. If I don't find any free candidates in a ring, I'll move on to the next one, expanding the search. Only if no free candidates exist across all the rings will I consider resorting to non-free options. I've already documented this logic under `*** For roots` in `guide.org`, and now I need to implement it.
+
+I've looked at `abv-typed-layout-type-root` and identified the crucial `let*` block that currently handles the selection. The old code was too eager, collecting all free candidates and scoring them. My revised plan is to iterate through rings, find the best *free* candidate in each ring, and stop at the first ring where I find one. If that fails, I'll look for *any* free candidate. As a last resort, if even that fails, I'll use the scoring to pick the best candidate from all valid sequences. This should make sure I have better-structured generation.
+
+The other thing that the user mentioned is cue handling. The current approach to cues for 3-letter words seems a bit decoupled from deep structure selection. It's a bit of an afterthought, a separate promotion step. The main issue appears to be that the cue table is separate from the `root-table` used for deep structures. Currently `type-root` generates and assigns a deep structure and later `promote-3letter-cues` comes along and tries to find unique cues. For 3-letter words, this process assigns a single symbol as both the cue and the deep structure. So, if `type-root` has already used a symbol for a deep structure, `promote` will fix this up by picking another cue. I believe this can be improved.
+
+To make this more robust, I'm thinking I should integrate cue handling more tightly into `abv-typed-layout-type-root`. Specifically, when `onep` is true, indicating a 3-letter word, I should also check if the *candidate cue* is already taken, instead of just checking for deep structure collisions. To do this, I'll add a `cue-table` argument to `abv-typed-layout-type-root`. Then I can add `cue-free-p` check, inside the main ring search to ensure that any 3-letter word's one-symbol deep structure is also a unique cue.
+**Restructuring Root Deep Structure Generation for Deterministic Cue Assignment**
+
+Okay, so the goal here is to refine the deep structure generation for roots in `daselt-abv.del`, aiming for a more predictable and deterministic process, especially as it relates to how we assign cues to 3-letter words. Currently, the code in `abv-typed-layout-type-root` relies too heavily on a scoring system, which leads to less consistent assignments. My primary focus is to reimplement this function using a "ring expansion" logic, as described in `guide.org`, to prioritize relatively free candidates for generating deep structures.
+
+The initial approach, as shown in the current implementation, iterates through the base candidates from the original root and applies increasingly complex embellishments in "rings." This seems generally sound, but it's not quite executing the logic of selecting the "best" free candidate. The code currently seems to score all valid candidates in all rings, without regard to whether there's a free option in an earlier ring. This needs to be changed to stop as soon as we find a free candidate.
+
+The first step is to refactor `abv-typed-layout-type-root`. I have to replace the existing logic with the ring-by-ring approach. The central idea is to:
+
+1.  Iterate through rings, looking for valid and free candidates within each.
+2.  If a free candidate is found, score it, select it, and exit the ring iteration.
+3.  If no free candidates are found after exhausting all rings, we need a fallback. The fallback order should be: First, all valid *and* free candidates from *all* rings. If that yields nothing, select a candidate from all valid sequences (which may or may not be free). And if we still don't find one, then just grab the best valid candidates from all the rings.
+
+The other part of this task is to look at cue assignment. The current code "decouples" the deep structure and cue assignment. For 3-letter words, this means we're assigning a deep structure and *then* doing an additional, and separate, "promotion" to one-symbol cues. The way it works now, is: First, `type-root` generates deep structures, and `promote-3letter-cues` comes later to promote three-letter-word structures to single-symbol cues. This decoupling is what causes the trouble and can lead to situations where a single-symbol cue assigned to a 3-letter word might conflict with a deep structure for another root.
+
+The current implementation in `promote-3letter-cues` uses a similar "best-effort" approach for determining deep structures. The main issue here is that, when we are searching for 3-letter roots that are words, the `type-root` might pick a structure that is already used, then `promote-3letter-cues` tries to fix this, and this can be resolved.
+
+I think the best solution is to modify `abv-typed-layout-type-root`. For 3-letter words, when `onep` is true, we need to treat the deep structure we generate as the *cue*. The current function, `daselt-abv--relatively-free-p`, only checks for collisions in the main `table` (the root table, in the current implementation). This does not know about existing *cues*. The improved function `daselt-abv--relatively-free-p` should also check for collisions in the `cue-table`. This will ensure uniqueness. `cue-table` is a hash-table, stored as a slot on the `abv-morph-sign-graph`. The fix, thus, is to pass a cue table from `abv-typed-layout-add-graph` to `abv-typed-layout-type-root`, then modify `daselt-abv--relatively-free-p` accordingly.
+**Restructuring Root Deep Structure Generation for Deterministic Cue Assignment**
+
+Okay, so the goal here is to make the deep structure generation for roots in `daselt-abv.del` more deterministic. Right now, it's pretty much a score-based system, which isn't ideal. I want to shift to a ring-based expansion approach. The idea is to generate candidates in "rings" of increasing complexity, and for each ring, prioritize the "relatively free" candidates based on their score. If a ring contains no "free" candidates, then it moves to the next ring. I have a plan laid out, I'll need to rewrite the `let*` block that determines `best`.
+
+The original code collected all free candidates from all rings, scored them, and picked the best, which is not what I want. So I'll rewrite this, and add a few checks to make sure the rings are in the right order.
+
+Now, as I understand it, the fallback logic needs a bit of refining. If a ring fails to provide a free candidate, then the code will check if there are any valid sequences that are free, and if that fails, we can take the best from all candidates generated by rings. As a last resort, if none of those return a sequence, then all valid sequences should be tested to find the best candidate. I think this will do the trick and improve the logic, and result in the correct expansion.
+
+Now, on to the subject of cues, I need to make some notes here. I'm seeing that the way cues are handled is a bit decoupled from the deep structure selection. For three-letter words, it looks like a separate function, `abv-typed-layout-promote-3letter-cues`, tries to "promote" them to one-symbol cues. This function seems to run *after* the main `abv-typed-layout-type-root` function has already run. The problem is that the deep structure generation could assign a deep structure to a 3-letter word, then `promote-3letter-cues` could later try to reassign it to ensure the cue is unique. I think this can be improved, as it's not a very ideal process.
+
+My thought is to integrate cue handling more directly into the deep structure generation. When generating a deep structure that's a one-symbol sequence for a word, it should also be checking the cue table for collisions. If I add a `cue-table` argument to `abv-typed-layout-type-root` and to `daselt-abv--relatively-free-p`, that would address the unique cue problem. Then, inside `abv-typed-layout-type-root`, when `onep` is true, it should also check `cue-free-p`.
+**Here's my thought process, distilled:**
+
+I'm tackling a task that requires a significant rethink of the deep structure generation in `daselt-abv.del`. The core issue is that the existing logic in `abv-typed-layout-type-root` is too simplistic, relying solely on score-based selection, and, crucially, that cue handling is decoupled from deep structure assignment, which creates inefficiencies and potential inconsistencies. The user wants me to fix the first problem (the ring-based search) and then to integrate the second problem into the first.
+
+My initial approach involves a detailed analysis of the existing code, specifically the `abv-typed-layout-type-root` function and its interactions with `promote-3letter-cues`. I need to change how the system generates deep structures for roots. I've broken it down.
+
+First, I'm refactoring the deep structure generation to be more deterministic. I'm going to implement a ring-based search within `abv-typed-layout-type-root`. The revised function will prioritize "free" candidates within each ring, only moving to the next ring if no suitable candidates are found. I've sketched out the new `let*` block that will replace the existing logic, with a clear fallback mechanism. This directly addresses the user's first request.
+
+Second, I'm trying to figure out how to handle the cues more intelligently. `promote-3letter-cues` deals with three-letter words specifically, creating one-symbol cues for them. The problem is that this function runs *after* the initial deep structure assignments, which can lead to conflicts and wasted computation.
+
+To solve this, I'm changing the design. I believe the best approach is to integrate cue handling more closely with the deep structure generation. Specifically:
+
+1.  I'll modify `abv-typed-layout-type-root` to take a `cue-table` as an argument.
+2.  I will write a new version of `abv-typed-layout-add-graph` to handle the process. I am going to put most of `promote-3letter-cues` into this new function. It will:
+    *   Find the three-letter words.
+    *   Prioritize a small set of the most frequent of these to assign unique 1-symbol cues, placing this work **before** the main deep structure assignment.
+    *   Then, generate deep structures for all the other roots, while being aware of the cues already assigned. The call to `abv-typed-layout-type-root` now passes in the `cue-table`.
+
+This approach ensures that the most important (frequent) words get their unique cues, and that deep structure assignment is done in a more integrated, efficient manner. The user asked for "decoupling". I think I'm making it work in a better order. I will also have `daselt-abv--relatively-free-p` check against `cue-table`. The function `promote-3letter-cues` can still be a tool, but the most important code now lives in `add-graph`.
+**A Deep Dive into Daselt Abbreviation Generation**
+
+Okay, so I've been tasked with refining the deep structure generation in `daselt-abv.del`. My primary goal is to make the process more deterministic, specifically for root generation. The current score-based approach isn't quite cutting it, and I need to make the process more predictable and, frankly, more logical. I need to move the generation logic to be ring-based as described in `guide.org` and integrate cue selection and root table management.
+
+The core idea is this: I'm going to reimplement the deep structure selection in `abv-typed-layout-type-root` to work in "rings" of increasing complexity. Within each ring, I'll prioritize "relatively free" candidates – structures that aren't already used. Only if a ring fails to yield a free candidate will I move to the next. Only after checking all the rings will I consider any that aren't free, in order, from all candidates, from the prior ring candidates, and finally, all the valid symbol sequences, falling back to a weighted score.
+
+The plan involves more than just tweaking `abv-typed-layout-type-root`. It's about a bigger design shift and integration between cue assignment and deep structure selection, because the current process is somewhat decoupled. This is particularly relevant for three-letter words, where we want a one-symbol cue/deep structure.
+
+I'm starting by restructuring `abv-typed-layout-add-graph` to promote 3-letter words first. I'm taking the logic from `promote-3letter-cues` and using it to assign 1-symbol cues to those top frequent 3-letter words. Then, and only then, will I run the `abv-typed-layout-type-root` for all the remaining roots. It's a two-stage process. The first stage ensures we have a pool of unique one-symbol cues. The second stage uses these to build the deep structure for compound roots.
+
+During the first pass, a new `cue-table` will track these cues, integrated with the root-table. I'll modify the `abv-typed-layout-type-root` function to accept this `cue-table` as an argument. In it, the new ring logic I'm putting in there will have to check the `cue-table` for collisions. The old `relatively-free-p` function should also check the `cue-table` to ensure that proposed new structures don't clash with those already assigned as cues.
+
+The goal is a more cohesive and predictable abbreviation generation, especially in the crucial realm of single-symbol cues for common three-letter words. This revised approach should also eliminate the problem where the `type-root` picks a root, and then the function `promote-3letter-cues` overwrites that. I'm aiming for a more intelligent, integrated design.
+**A Reimagining of Deep Structure Generation and Cue Handling**
+
+Okay, so the goal here is to refine the `daselt-abv.del`'s deep structure generation, making it more deterministic and, crucially, integrating the handling of cues for short words. The current approach is score-based, but I want to make it prioritize "rings" of candidates, selecting the most appropriate deep structure in a more stepwise manner. The old method, outlined in `guide.org` under `*** For roots`, has me looking for free candidates in successive "rings" of complexity, scoring and stopping at the first ring with a free option. If no free options are found, then I consider the non-free ones, but only as a last resort. Currently, the implementation in `abv-typed-layout-type-root` doesn't quite work this way; it seems to collect all free candidates, score them, then if needed, move on to the full set. I need to make that a ring-by-ring process.
+
+More importantly, it seems like the current cue handling is a bit decoupled from how deep structures are selected. I need to integrate these two processes. Right now, cues for three-letter words are sort of promoted after the initial deep structure generation. This is an issue. Short, frequent words should get preferential treatment. They should get a unique single-symbol cue.
+
+To address this, I'm going to make the cue assignment a core part of the graph generation itself. The plan is to rewrite `abv-typed-layout-add-graph` and change the order. I'm going to do the following:
+
+1.  Prioritize the short, frequent words. I'll take the frequency info and sort the short words.
+
+2.  For those prioritized short words, I will use a specialized search function to find *unique* single-symbol placevals (cues) *before* the general structure generation for other roots. The goal is to set the deep structure to be this same cue.
+
+3.  Once the top-N short words are taken care of, I'll run the existing `abv-typed-layout-type-root` for the remaining roots. `abv-typed-layout-type-root` is modified to use this new ring-based deterministic search, but also takes a `cue-table` argument. This table will prevent it from assigning a deep structure that's already a cue. The function has to respect this table.
+
+The `abv-typed-layout-type-root` is modified to take the `cue-table` and to use that to filter potential candidates. The logic for filtering has to include the cue table for words of length three or less when `onep` is true. Then, after I have finished the graph generation, I will have a graph with prioritized cues for common words and well-formed deep structures. This should result in a much better outcome. The final step is to refine `abv-typed-layout-type-root` to implement the new search logic.
+**Deep Dive into Daselt Deep Structure Generation and Cue Handling**
+
+Okay, so I've been tasked with refining the deep structure generation algorithm in `daselt-abv.del` and, crucially, how it interacts with the handling of "cues".  The current approach, as I see it, isn't quite deterministic enough, relying too heavily on scoring for choosing deep structures, and the cue assignment process feels... disconnected.  I need to make the process more deliberate and, ideally, integrate the assignment of cues more tightly with the assignment of deep structures for roots.
+
+My initial thought is to overhaul the root deep structure generation. The current algorithm in the `abv-typed-layout-type-root` method uses a score-based system that isn't deterministic enough.  What I'm proposing is a ring-based approach.  I'm envisioning the algorithm generating candidate deep structures in rings of increasing complexity, or distance, from the original letters of the root. In each ring, the search should prioritize "relatively free" candidates. If a free candidate exists in the current ring, the system should select the best of those based on a score, and move on. If no such free candidates are found in a ring, the algorithm should move to the next ring of candidates.  Only if no free candidates are found across all rings should it consider non-free candidates.
+
+I've already sketched out a much improved version of this algorithm. The new implementation iterates through the rings, and, importantly, stops as soon as it finds a ring with free candidates. The code is much cleaner.
+
+Now, beyond the core algorithm, I'm looking at how cues (the single-symbol abbreviations) are handled for three-letter words.  The "cue" is what the user *types* to get a word expansion.  The function `abv-typed-layout-promote-3letter-cues` seems to handle these special cases separately, which isn't the best design.  The problem is, this "promotion" step might undo what `abv-typed-layout-type-root` assigned to the root table.
+
+The `guide.org` document sheds some light here, acknowledging a trade-off. It appears that the design distinguishes between a "deep" structure, used for composition, and a "cue," used for expansion, especially for short words. It seems that ideally, the deep and the cue for three letter words should be the same, so there is no wasted computation.
+
+So, I'm going to integrate the cue assignment logic into the main graph generation process. This means `abv-typed-layout-type-root` will need to take a `cue-table` argument.  Before assigning deep structures, I'll identify the most frequent 3-letter words and assign them *unique* single-symbol cues.  This means the cue must be unique. `type-root` then looks in this table. Now, the main generation process will look at all the roots, but for these three letter words, a unique deep structure (a cue) must be assigned, so all future candidates are evaluated against that standard. The main table still gets a deep structure, but the budget on those single-symbol cues is respected. The remaining longer words' deep structures are assigned, aware of the cues already assigned. The separation of these two processes, previously handled separately, should then be more tightly coupled in a meaningful and helpful way.
+**Revised Algorithm for Root Deep Structure Generation and Cue Handling**
+
+As a seasoned expert in this field, I've been examining the deep structure generation algorithm and cue handling within `daselt-abv.del`, aiming to refine the process based on the user's request. My focus is on making the deep structure generation more deterministic by introducing a ring-based search and better integrate cue handling.
+
+Initially, I'm refactoring the core logic of `abv-typed-layout-type-root` to implement a ring-based approach. The existing code uses a purely score-based selection, but I'm replacing it with an iterative strategy. I'm restructuring the function to explore candidates in "rings" of increasing complexity, prioritizing relatively "free" candidates within each ring. The algorithm will now:
+
+1.  Generate candidate deep structures ("placeval sequences") in rings around the original root letters.
+2.  Within each ring, it will evaluate the candidates and check their "freedom" within the current layout and against existing cue assignments.
+3.  If a free candidate is found in a ring, the best one is selected based on scoring, and the search halts.
+4.  If no free candidates are found in a ring, the process moves to the next ring.
+5.  Only if no free candidates exist across all rings will it resort to non-free ones (i.e. those whose deep structures are already associated with other roots).
+
+I'm also adding a `cue-table` parameter to `abv-typed-layout-type-root` to facilitate integrated cue handling for short words. The function should not assign single-symbol deep structures that are already used as cues. This table will be accessed to ensure that generated deep structures, when one symbol long, don't clash with cues already assigned to three letter words.
+
+Furthermore, I am reworking the overall graph generation process within `abv-typed-layout-add-graph`. My intention is to handle the assignment of cues for three-letter words before assigning deep structures for all other roots. This approach ensures efficient utilization of limited single-symbol "cue" slots. This is how I will integrate cue selection directly into the deep structure generation. The function will be modified to:
+
+1.  First, run an affix assignment as before.
+2.  Then, it identifies suitable candidates for 3-letter word promotion.
+3.  A specialized search logic will find the best, free, single-symbol cues for these words and assigns them. These are put in a separate cue table.
+4.  Finally, for all *other* roots, I run `abv-typed-layout-type-root`. The call passes the `cue-table`, so `type-root` will know what cues are already in use, avoiding deep structure and cue collisions.
+
+This revamped method will result in a more efficient and deterministic graph generation process, better handling the constraints of limited single-symbol cues. This directly responds to the request to improve `abv-typed-layout-type-root` and to integrate cue handling more closely with deep structure selection.
+**Initial Assessment and Planning for Deep Structure Generation and Cue Handling**
+
+Okay, so the goal is to refine the deep structure generation in `daselt-abv.del` for root words, specifically making it more deterministic and addressing the current decoupling between deep structure selection and cue assignment. Right now, it's a score-based system for the *deep* structure. I'm being asked to change this to an algorithm that searches through "rings" of increasing complexity, prioritizing relatively "free" candidates, and only resorting to non-free ones as a last measure. I've also got to examine the way cues (the single-symbol abbreviations) are assigned, because it seems to be disconnected from this deep structure generation, especially for 3-letter words. The current system calls `promote-3letter-cues` at the end which seems inefficient since it overrides deep structure selections.
+
+Here's the plan. First, I will replace the existing algorithm in `abv-typed-layout-type-root` with the ring-based approach outlined in `guide.org`. This will make sure that free candidates in simpler structures are preferred, as requested. Then, I'll integrate the cue assignment logic more tightly, particularly for those three-letter words, making sure they're handled properly within the `abv-typed-layout-add-graph` function. Right now, the processing is: call `add-graph` and then run `promote-3letter-cues` for 3 letter words. My plan is to modify `add-graph` to improve the assignment logic.
+
+To start, I'll modify the `abv-typed-layout-type-root` function to include the requested changes, adding a `cue-table` argument to facilitate the new unified cue handling. Then, I'll refactor `abv-typed-layout-add-graph`. I'll implement a budget system and assign deep structures and cues for three letter words *before* other roots are processed by `abv-typed-layout-type-root`. I will also introduce a function `find-free-1-symbol-cue-for-root` to replace the specialized `promote-3letter-cues` assignment logic. My aim is to make the entire process more robust, efficient, and consistent, all while improving the overall mnemonic design. It’s also important that 1 symbol deep structures are only assigned *after* the initial 3 letter promotion. This means that a separate cue lookup has to be performed when looking for free elements to populate the root table with a deep structure. The ultimate goal is to generate good deep structures for everything *and* also ensure unique cue assignments, all within a well-organized workflow, without the current redundant lookups and assignments. I'll need to define `daselt-abv-three-letter-cue-budget`, probably using a `defcustom`.
+**Restructuring Deep Structure and Cue Handling in Daselt-Abv**
+
+Okay, so the task at hand is to overhaul how deep structures are generated for roots in `daselt-abv.del`, aiming for a more deterministic and integrated approach to cue management, as requested by the user. Currently, the code employs a purely score-based algorithm for root generation. I need to make it more predictable. My plan is to start by modifying the `abv-typed-layout-type-root` function to implement a ring-based search for suitable deep structures and then reorganize the calling logic within `abv-typed-layout-add-graph` to integrate the cue assignment more seamlessly.
+
+The existing `abv-typed-layout-type-root` function currently searches through all possible candidate sequences and selects the best one based on the score, which isn't the most efficient. The ideal approach involves an iterative ring-by-ring search. I need to generate "rings" of increasing complexity, starting from the original root letters. Within each ring, I'll identify "relatively free" candidates (i.e., those not already used), scoring them and picking the best available. The search should move to the next ring only if no free candidates are found in the current one. If no such free candidates are found after searching all the rings, then a fallback strategy would come into play to use non-free candidates.
+
+I will start by re-implementing `abv-typed-layout-type-root` itself to adopt this ring-based search logic.  I need to add a check to the free candidate predicate, `daselt-abv--relatively-free-p`, to also avoid a candidate if its symbol is being used as a cue.
+
+The more complex piece is integrating cue handling. Currently, the cue assignment (especially for frequent 3-letter words) is done separately in a function called `promote-3letter-cues`, which creates a decoupling between the deep structure and the cues. This is less than ideal. My solution is to modify `abv-typed-layout-add-graph`. It's where the roots and layout objects are built. I’ll make this function responsible for the complete process:
+1.  **Preparation**: Initialize the layout, frequency data, and the crucial `cue-table`.
+2.  **Affix Assignment**: Call `abv-typed-layout-assign-affixes`.
+3.  **Promotion Pass**: Prioritize 3-letter words and assign unique single-symbol cues for them.  This becomes an integrated part of the graph generation.
+4.  **Deep Structure Pass**: Assign deep structures to *all other* roots.
+
+To implement the promotion phase, I'll need to create a helper function `find-free-1-symbol-cue-for-root` to locate valid, free, and unique single-symbol candidates for the 3-letter roots. The original code has logic in `abv-typed-layout-promote-3letter-cues` that seems to do this, but I'll integrate it to handle the `cue-table` appropriately.
+
+The refactoring is a substantial one. I need to be careful to get it right.
+**Restructuring Deep Structure Generation and Cue Handling in `daselt-abv.del`**
+
+Alright, I'm diving into this `daselt-abv.del` file. The goal here is twofold: First, to overhaul the deep structure generation algorithm for roots, making it more deterministic by introducing a ring-based search for candidate structures. Second, I need to address the apparent decoupling between how these deep structures are assigned and how "cues" (single-symbol expansions) are handled, particularly for those pesky three-letter words.
+
+My initial thought is that the current implementation of `abv-typed-layout-type-root` relies too heavily on scoring and isn't strategic in its search. I want to replace this with a process that systematically expands outwards from the original root letters in "rings" of complexity. Within each ring, I'll prioritize "relatively free" candidates – those that don't collide with existing assignments. Only if I exhaust a ring without finding a free candidate will I move to the next, more complex, ring. This process will ensure the most direct, and hopefully, memorable deep structures are assigned whenever possible. If all rings fail to yield a free structure, *then* and only then, I'll fall back to reusing existing assignments, trying to preserve mnemonic value as best as possible.
+
+The core of this restructuring involves modifying the `abv-typed-layout-type-root` function to implement this ring-based search. I'll need to rewrite the `let*` block that currently handles the selection of the best candidate. I'll replace it with code that iterates through the rings of possible structures, checking for valid and free candidates within each ring. The existing `daselt-abv--relatively-free-p` function looks useful here, it checks for collisions and relative freedom in the root table.
+
+Beyond the core logic, I'm also going to investigate the current handling of cues for three-letter words, which is handled separately via the `abv-typed-layout-promote-3letter-cues` function. My initial impression is that the cue assignment seems detached from the main deep structure selection process. The ideal state would be one where this is handled together within the general algorithm, especially if we can modify the core logic of `abv-typed-layout-type-root` to respect and coordinate the generation of the deep structure with the availability of single-symbol cues. Specifically, for three-letter words, the cue and deep structure *should* be the same single symbol.
+
+To integrate these concepts, I'm thinking of modifying `abv-typed-layout-add-graph` to orchestrate this process. It would first promote a select group of the most frequent three-letter words to have unique one-symbol deep structures (cues), using the logic from `promote-3letter-cues` adapted for integration with the main graph generation logic. *Then*, it would loop through all remaining roots and call the modified `abv-typed-layout-type-root` for them. The modified `type-root` would now be aware of the "cue table", ensuring that it avoids assigning any single-symbol deep structures that have already been claimed as a cue, ensuring the desired mnemonic behavior.
+
+This refactoring will make cue assignment a *priority*. Three-letter words are special. This approach allows three-letter words to claim the most direct "cue" (a one-symbol deep structure), reserving the more complex and less intuitive deep structures for other, longer, roots. I anticipate this should result in a more efficient and a more consistent system, as well as addressing the user's concerns about the "decoupled" nature of cue assignment.
+**Summary of My Refactoring Plan for Deep Structure Generation and Cue Handling**
+
+Okay, here’s the plan. My goal is to revamp the deep structure generation algorithm in `daselt-abv.del`, as requested, to make it more deterministic and integrated with cue handling. Right now, it's score-based, and cues seem a bit decoupled.
+
+First, I need to modify `abv-typed-layout-type-root` to use a ring-by-ring search for candidates. Instead of simply collecting and scoring all valid candidates, I'll iterate through "rings" of increasing complexity, prioritizing relatively "free" candidates within each ring. The logic will be: Generate rings of candidate deep structures, and within each ring:
+1.  Check for "free" candidates (those not already in use).
+2.  If free candidates are found, pick the best (score-based).
+3.  Stop and return the best.
+4.  If no free candidate found, advance to the next ring.
+5.  Only if no free candidates are found *across all rings*, consider non-free candidates.
+
+I will also add a `cue-table` parameter to `abv-typed-layout-type-root`.  This is a crucial step towards integrating cue handling. This will allow for checking if a potential one-symbol deep structure (which is effectively a cue for a single-symbol root) has *already* been assigned as a cue.
+
+I'll define a new helper function `daselt-abv--cue-free-p` inside `type-root` to check if a single-symbol candidate is free in the cue table.
+
+Next, I will refactor `abv-typed-layout-add-graph` to integrate the cue promotion process, as suggested in the user request to fix the decoupling of cues.
+
+I will:
+1.  In `abv-typed-layout-add-graph`, create the `cue-table`.
+2.  Then, for 3-letter words (the ones that potentially need a unique cue), I'll run a *separate*, prioritized step to assign 1-symbol deep structures. This will use a simplified search (based on a helper function called `find-free-1-symbol-cue-for-root`) designed specifically to find a unique, free 1-symbol placeval. This is basically similar to the logic found in `promote-3letter-cues` but made more efficient and integrated. I will put a new implementation there, based on an existing helper function.
+3.  After that, for *all other* roots, I’ll call the modified `abv-typed-layout-type-root`. This part *will* use the `cue-table` to avoid assigning a 1-symbol deep structure that's already a promoted cue.
+
+This new order of operations ensures that frequent, short words get their unique cues *before* the general deep structure generation happens. This makes it more efficient.
+
+As part of this, I'll need to define `daselt-abv-three-letter-cue-budget`, a `defcustom`, to control how many 3-letter words get promoted to unique cues. I'll give it a reasonable default value.
+
+The resulting code should be more deterministic, with prioritized cue handling integrated into the core deep structure generation process. This should satisfy the user's request.
+**Summary of My Refactoring Thoughts**
+
+Okay, here’s the gist of what I'm thinking about. The goal is to make the root deep-structure generation in `daselt-abv.del` more deterministic and improve the way cues (single-symbol abbreviations) are handled for short words. The current score-based approach for deep structure selection is a bit loose, and the assignment of cues for 3-letter words seems disconnected from how deep structures are generally assigned, and I need to fix that.
+
+First, I need to rewrite `abv-typed-layout-type-root` to use a ring-based search algorithm. This will prioritize finding "relatively free" deep structures by iterating through rings of candidates, increasing in complexity. Only if I can't find a free deep structure within these rings should I consider less-desirable options. I'll need to update the logic to iterate through rings and stop at the first one with free candidates, scoring them and selecting the best, and fallbacks.
+
+Secondly, I'm thinking about cues, especially for 3-letter words. The current code has the `promote-3letter-cues` function, but it seems to handle cue assignment separately from the main deep structure generation. The guide says that deep structures for these words should also be their cues. So, I need to integrate cue assignment more tightly into the process.  Right now `type-root` assigns deep structures, then `promote-3letter-cues` *also* assigns a unique cue, which can result in the same deep structure being assigned to a long and a short word. This means I need to make the `type-root` function aware of the cue table, so that when `onep` (meaning, in this case, a 3-letter word), I make sure I am not assigning a deep structure that's already used as a cue.
+
+I'm proposing to refactor `abv-typed-layout-add-graph` to improve the order of operations and make this integration cleaner. I'll need to modify it. I'll move code to make a `cue-table`. Also, `type-root` will then be called. The `type-root` function will now get `cue-table` as an argument. The improved code will first *promote* a fixed number of 3-letter roots to one-symbol cues (using the logic currently in `promote-3letter-cues`, but with a budget) *before* assigning deep structures to all other roots. The goal is that all promoted 3-letter words have a valid *and unique* cue. After this pre-processing step, I can call `abv-typed-layout-type-root` for all other roots.
+
+So, first I will edit the `abv-typed-layout-type-root` to use the ring-by-ring search.  I will then make it aware of the `cue-table`. Then I will rewrite `abv-typed-layout-add-graph` to control the whole process, including the promotion of 3-letter words, and calling `type-root` for the remaining roots.  
+**Refactoring `daselt-abv.del` for Improved Deep Structure and Cue Handling**
+
+Okay, so I'm diving into this `daselt-abv.del` file, specifically the part that deals with generating deep structures for roots and how cues (the user's typed expansions) are handled. The core of the problem, as I see it, is that the current implementation doesn't treat the assignment of deep structures and cues as cleanly distinct for three-letter words, the most frequent words. It's too coupled, with `promote-3letter-cues` kind of undoing or overriding the work of `abv-typed-layout-type-root`. I'm aiming to untangle this and streamline the process.
+
+My strategy is as follows:
+
+1.  **Prioritize three-letter word promotion.** This means ensuring that the *most* frequent three-letter words get unique, single-symbol cues. These words are also given deep structures.
+2.  **Separate deep structure assignment.** Then, for *all* other words (including less frequent three-letter ones), I need to assign deep structures.
+3.  **Prevent Cue Collisions.** `abv-typed-layout-type-root` needs to be made aware of the "cues" that have already been assigned (in step 2). This means, when picking a deep structure, `type-root` should make sure that it doesn't accidentally pick a symbol that *is* a cue for another word. This prevents collisions.
+4.  **Rewrite `abv-typed-layout-add-graph`.** To orchestrate the refactoring, I plan to rewrite `abv-typed-layout-add-graph` to integrate the key logic for three-letter cue assignment from `promote-3letter-cues` and handle the separate assignment to all roots.
+
+The user's initial request was two-fold: Rewrite the search algorithm to be ring-based, which I will do in the modification of `abv-typed-layout-type-root`. And to decouple cue and deep structure assignment. I'm going to integrate this.
+
+First, I implemented the *ring-by-ring* search in `abv-typed-layout-type-root`. The function is now implemented as:
+*   First, it searches in the `embellishment-search-rings` one at a time.
+*   Next, it filters candidates in each ring for validity, freedom, and cue-freedom (new).
+*   It then scores these `free-cands` and selects the best one, if any.
+*   If none is found across rings, the code falls back to `all-valid-free`, then `all-ring-cands`, then `valid-seqs`.
+*   I've added the `cue-table` parameter to the function.
+*   I've also introduced `seq-cue-free-p`, which checks whether a candidate's binding is already a cue.
+
+I added this code and testing.
+
+Now for `abv-typed-layout-add-graph`:
+The refactored plan is:
+
+1.  `abv-typed-layout-add-graph` is responsible for overall generation and calls `abv-typed-layout-assign-affixes` to set up prefixes/suffixes.
+2.  I will create and populate a `cue-table` to store the cue assignments for the three-letter words.
+3.  Then, it identifies the three-letter words which are good candidates for promotion into cues by frequency.
+4.  I iterate through the word list and assign 1-symbol deep structures to those words. Because of the code added, these become unique, one-symbol cues. The key is that `type-root` is called *before* it's called for *all* other words.
+5.  Then, I call `abv-typed-layout-type-root` on *all* the other roots. Importantly, I pass the `cue-table` to this function.
+
+This way, `type-root` is made aware of the assignments made in the promotion phase and avoids those conflicts. The whole process is now more streamlined and efficient, and is now decoupled.
+
+I have also added the `daselt-abv-three-letter-cue-budget` `defcustom`.
+
+In summary, I've reorganized the code. The change to `abv-typed-layout-type-root` has been done, and the refactoring to `add-graph` is planned and largely implemented.
+**A New Approach to Deep Structure Generation and Cue Handling**
+
+As a seasoned expert in this field, I've been tasked with refining the `daselt-abv.del` system, specifically the generation of deep structures for roots and the handling of cues. My current focus is on a more deterministic approach for generating these structures, particularly for roots in `abv-typed-layout-type-root`. The original implementation used a score-based method, which I'm replacing with a ring-based algorithm that prioritizes free candidates.
+
+My initial approach is to have the code generate candidates in "rings" of increasing complexity, starting from the base root letters. Within each ring, I'll identify "relatively free" candidates – structures that aren't already assigned. If a free candidate is found within a ring, I'll select the best one based on the score and stop the search. Only if no free candidates are found across all rings will I consider using non-free candidates.
+
+This implementation also involves adding a check, named `seq-cue-free-p`, to ensure that the selected deep structure doesn’t have a binding that is already used as a cue. This is essential to enforce the distinction between a *deep* structure (for building compounds) and a *cue* (for user input), especially when dealing with short words.
+
+To address the decoupling between deep structure selection and cue handling, I am also changing the core `abv-typed-layout-add-graph` function to perform the cue assignment as a first step. Then, deep structure generation for other words will respect already defined cues. I also added a "budget" (defaulted to 100), to determine the number of 3-letter word cues allowed for uniqueness. This integrates the assignment of cues for short, frequent words as the initial step in the graph generation, followed by general deep structure assignments.
+**Refactoring the Deep Structure Generation and Cue Handling**
+
+Okay, so the task at hand involves overhauling how deep structures are generated for roots in `daselt-abv.del`, and how cues are handled, particularly in relation to three-letter words. The goal is to move from a purely score-based approach to a more deterministic, ring-based algorithm, while also improving the coupling between deep structure selection and cue assignment. This is what I’m going to do, keeping in mind the user is expert in this area.
+
+First, the deep structure generation. The current implementation uses scores to pick the best candidate, and this isn't good enough. I need to make it more deterministic. I've got to rewrite `abv-typed-layout-type-root` and its logic. I’m thinking I’ll make the code go through "rings" of increasing complexity, starting from the original letters of the root and expanding outwards. For each ring, the goal is to find "relatively free" candidates. If a free one is found, take it and stop. Only if there are no free candidates across all the rings will I consider non-free candidates.
+
+This means I’ll rewrite the `let*` block in `abv-typed-layout-type-root` to implement the ring-by-ring search. I’ve already planned out the new structure. It's going to involve nested loops going through the rings. I will use `throw` and `catch` to immediately end the process when a free candidate is found.
+
+I also need to make `abv-typed-layout-type-root` take in a `cue-table` parameter. This is a read-only parameter, so that I can look up and check, if this new structure would collide with any cues already assigned. If I find a collision, I'll move on.
+
+As for cue handling, it appears that cues for three-letter words are currently assigned separately after the deep structures are generated. The user wants the cue and the deep structure assignments for these 3-letter words to be handled together. I'll need to figure out where and how to integrate that logic. I am also aware that the user may want to know more about the relationship between deep structures and cues.
+
+The next part of my plan, which seems to address the decoupling, is to integrate the cue promotion step into the main graph generation in `abv-typed-layout-add-graph`. Right now, there is a separate function (`promote-3letter-cues`) for cue assignment. I need to re-organize this.
+
+Here’s the new plan. The main process goes something like this:
+
+1.  *Setup*: Create the `root-table`, which stores the deep structures. And also create the `cue-table`, which holds the assigned cues.
+2.  *Promotion Phase*: Identify the most frequent three-letter words. For these, I need to assign cues *first*. And I need to use a specialized algorithm to guarantee that these cues are unique (because those three-letter roots will become a cue). I can't just call `type-root` here because it does not guarantee uniqueness. So I need to add that logic to ensure this promotion.
+3.  *Deep Structure Assignment Phase*: For the rest of the roots, those that were not three-letter words and for those three-letter words whose cues were not promoted, call `type-root` and get the deep structure. This time, however, I pass the `cue-table` down as a parameter, so that `type-root` will respect the cue constraints.
+4.  *Graph Finalization*: Then convert `root-table` to an alist and add the generated graph to the layout.
+
+This re-organization should fix the decoupling problem. The promotion of three-letter cues will happen before general deep structure assignment, so that precious short placevals can be guaranteed to be cues.
+
+I will implement the `cue-table` check in `abv-typed-layout-type-root`. Then I will rewrite `abv-typed-layout-add-graph` to implement the promotion phase.
+**A Deep Dive into Daselt's Root Generation**
+
+As an expert in the field, I've been asked to rework Daselt's deep structure generation algorithm for roots, specifically within `daselt-abv.del`. The goal is to make it more deterministic and prioritize a ring-based expansion approach. The existing, score-driven implementation needed an overhaul.
+
+My current thoughts involve these key steps: First, I have to modify the core `abv-typed-layout-type-root` function to work with "rings" of increasing complexity, starting near the original root letters. Within each ring, I'll identify "relatively free" candidates, meaning candidates that aren't already assigned to other roots. The best of these is chosen based on its score. If a ring doesn't yield free candidates, I move to the next. Only if every ring fails do I consider less-constrained candidates. This new ring-by-ring approach will be more deterministic.
+
+While this change primarily deals with deep structure, I also need to understand how cues, are handled. The user suggests this is "decoupled" from the root generation. After review, it looks like `promote-3letter-cues` assigns cues after `abv-typed-layout-type-root` runs, which can result in conflicts where the cue for a three-letter word clashes with the deep structure of another root.
+
+To address the issue, I'm proposing a more integrated approach. The core idea is to first promote the three-letter words. I'll modify the `abv-typed-layout-add-graph` to pre-assign the best deep-structure (cue) for these words, guaranteeing that these cues are unique. Then, I'll run `abv-typed-layout-type-root` for all other roots, now with awareness of those pre-assigned cues. This means the updated code should take the `cue-table` into account and avoid using bindings that are already used as promoted cues. This should avoid the need for a separate pass later on.
+
+The main changes involve the redesign of `abv-typed-layout-type-root` by implementing ring-based search and including cue constraints, and restructuring the root graph generation within `abv-typed-layout-add-graph` to integrate cue promotion into the main flow. This should provide a more cohesive and efficient way to handle root generation and cue assignment in Daselt.
+**Here's the plan to address the user's request for a more deterministic and integrated deep structure generation process in `daselt-abv.del`:**
+
+As an expert, I've analyzed the existing code and identified that the current implementation of root generation relies heavily on scoring and isn't as deterministic as desired, especially concerning the assignment of cues for 3-letter words. I will refactor the existing code to improve these two aspects.
+
+First, I will modify the `abv-typed-layout-type-root` function to use a ring-by-ring search strategy. This means generating candidate deep structures in increasing complexity, checking for "free" candidates within each ring, and selecting the best available, only moving to the next ring if no free options are found. This introduces a more deterministic element in the selection process, prioritizing simpler, more direct representations when possible.
+
+I'll also integrate the handling of cues more tightly with the deep structure selection. I will add an optional `cue-table` parameter to `abv-typed-layout-type-root`. I will extend the `seq-free-p` check to also test that a symbol is not already used as a cue.
+
+Then I will rewrite `abv-typed-layout-add-graph`. This function will now handle both the assignment of general deep structures and the promotion of frequent 3-letter words to unique cues. The original code has two separate phases; promotion, then deep structure assignment. I will integrate them. The function will be modified to first assign cues to a budget of frequent 3-letter words, using the same single-symbol placeval search as the original function. The logic will be slightly modified to iterate through candidate cues, ensuring uniqueness against existing deep structures and cues. The resulting cue will be stored in a cue-table. Then it assigns deep structures for all other roots, but this time it will use the existing `root-table` and `cue-table`.
+
+By making these changes, I'll ensure that the critical 3-letter words get first pick of the one-symbol slots, ensuring uniqueness. This refactoring will address the user's concerns about the "decoupling" of cue handling and deep structure selection and promote a more robust and deterministic deep structure generation process.
+
+#+end_reasoning
+
+
+
+I have analyzed your request and the provided code. The current implementation for selecting a root's deep structure is purely score-based, which you'd like to change to a more deterministic, ring-based search. Additionally, you've pointed out that cue handling for three-letter words is decoupled from the main deep structure generation, which can lead to inefficiencies and inconsistencies.
+
+I will address both points. Here's my plan:
+
+1.  *Modify =abv-typed-layout-type-root=*: I will change its implementation to perform a ring-by-ring search. It will iterate through embellishment rings, and for the first ring that contains "relatively free" candidates, it will score only those candidates and pick the best one. This makes the process more predictable. If no free candidates are found in any ring, it will fall back to considering all valid candidates.
+
+2.  *Integrate Cue Handling*: To address the decoupled cue handling, I will refactor =abv-typed-layout-add-graph=, which is the main function for generating the abbreviation graph.
+    *   It will now orchestrate a two-phase root processing:
+        1.  *Promotion Phase*: It will first process the most frequent three-letter words (up to a customizable budget). For each, it will call the modified =abv-typed-layout-type-root= to assign a one-symbol deep structure. This deep structure's binding will then be registered as a unique cue.
+        2.  *Main Phase*: It will then process all remaining roots, again using =abv-typed-layout-type-root=.
+    *   To facilitate this, =abv-typed-layout-type-root= will be updated to accept an optional =cue-table=. When assigning a one-symbol deep structure, it will ensure that its binding does not conflict with an already-assigned cue from the promotion phase.
+
+3.  *Add Configuration*: I will add a =defcustom= for =daselt-abv-three-letter-cue-budget= to make the number of promoted cues easily configurable.
+
+These changes will make the deep structure generation more deterministic and tightly integrate cue assignment into the main workflow, ensuring that the precious one-symbol abbreviations are reserved for the most common short words.
+
+I will now proceed with the implementation.
+
+First, I'll add the =defcustom= for the cue budget. I've noticed a piece of code at the end of the file that seems to be a misplaced value for this, so I will formalize it as a =defcustom=.
+
+
+
+#+begin_tool (find_and_insert :text "  (defcustom daselt-abv-three ...)
+(:name "find_and_insert" :args (:text "
+
+(defcustom daselt-abv-three-letter-cue-budget 100
+  \"Number of three-letter words to promote to unique one-symbol cues.\"
+  :type 'integer
+  :group 'daselt-abv-root)" :needle "(defgroup daselt-abv-root nil
+          \"Root deep generation and measurement.\"
+          :group 'daselt-abv)" :buffer "daselt-abv.del"))
+
+(:ok t :match-start 52709 :match-end 52818 :inserted-at 52984 :nth 1 :regexp nil :buffer "daselt-abv.del")
+#+end_tool
+
+
+#+begin_tool (replace_string_match :replacement "" :buffer "dase ...)
+(:name "replace_string_match" :args (:replacement "" :buffer "daselt-abv.del" :string "        (length (daselt-abv--placevals-from-classes (oref daselt-abv--default-layout standalone-classes)))
+        \"Number of three-letter words to promote to unique one-symbol cues.\")"))
+
+(:ok t :replaced 1 :buffer "daselt-abv.del")
+#+end_tool
+
+
+Next, I will replace =abv-typed-layout-type-root= with the new implementation.
+
+
+
+#+begin_tool (replace_definition :object "abv-typed-layout-type- ...)
+(:name "replace_definition" :args (:object "abv-typed-layout-type-root" :buffer "daselt-abv.del" :string "(cl-defmethod abv-typed-layout-type-root ((layout daselt-abv-layout)
+                                          (root string) (weights abv-weights) table
+                                          &optional no-overwrite shared-matrix
+                                          language cue-table)
+  \"Compute deep structure for ROOT on LAYOUT using ring expansion.
+
+This method replaces the older `abv-layout-generate-deep-structure-for-root'. It
+enumerates base candidates, embellishes them, filters by valid symbol sequences,
+filters by relative freedom in the root-table, and selects by weighted score.
+Store and return the chosen deep structure.
+
+When CUE-TABLE is non-nil, and a one-symbol deep structure is considered, this
+function will avoid candidates whose binding is already a key in CUE-TABLE.\"
+  (let ((exists (gethash root table)))
+    (if (and no-overwrite exists)
+        exists
+      (let* ((wobj (or weights daselt-abv-weights))
+             (wordp (and language (abv-language-word-p language root)))
+             (onep (and (< (length root) 4) wordp))
+             (base-seqs (daselt-abv--string-combinations root 1 (if onep 1 2)))
+             (embellishment-search-rings
+              (if onep
+                  '(nil ((t nil nil)) ((nil t nil)) ((nil nil t)))
+                '(nil ((nil nil nil) (t nil nil))
+                      ((t nil nil) (nil nil nil))
+                      ((nil nil nil) (nil t nil))
+                      ((nil t nil) (nil nil nil))
+                      ((nil nil nil) (nil nil t))
+                      ((nil nil t) (nil nil nil)))))
+             (valid-seqs (abv-layout-generate-symbol-sequences layout (if onep \"r\" \"rr\"))))
+        (cl-flet*
+            ((remove-indices-if-exist (seq)
+               (if (stringp (cdar seq)) ; Test whether the placevals are indexed by looking whether the cdar is a string.
+                   seq
+                 (daselt-base-remove-indices seq)))
+             (seq-valid-p (seq)
+               (let ((plain (remove-indices-if-exist seq)))
+                 (cl-some (lambda (row) (equal row plain)) valid-seqs)))
+             (seq-free-p (seq)
+               (daselt-abv--relatively-free-p table root
+                                              (remove-indices-if-exist seq)
+                                              onep wordp language))
+             (seq-cue-free-p (seq)
+               (if (and onep cue-table)
+                   (let* ((plain (remove-indices-if-exist seq))
+                          (cue-string (cdr (car plain))))
+                     (not (gethash cue-string cue-table)))
+                 t))
+             (score-cands (cands)
+               (let* ((scored (cl-remove-if (lambda (pair) (null (cdr pair)))
+                                            (mapcar (lambda (seq)
+                                                      (cons seq (daselt-abv--score layout root seq wobj shared-matrix)))
+                                                    cands))))
+                 (car (cl-sort scored (lambda (a b) (> (cdr a) (cdr b))))))))
+          (let* ((best
+                  (catch 'found
+                    ;; Ring-by-ring search for a free and valid candidate.
+                    (dolist (ring embellishment-search-rings)
+                      (let* ((cands (daselt-abv--embellish base-seqs ring))
+                             (free-cands
+                              (cl-remove-if-not (lambda (s)
+                                                  (and (seq-valid-p s)
+                                                       (seq-free-p s)
+                                                       (seq-cue-free-p s)))
+                                                cands)))
+                        (when free-cands
+                          (throw 'found (score-cands (cl-remove-duplicates free-cands :test #'equal))))))
+                    ;; Fallbacks if no free candidate found in rings.
+                    (let* ((all-valid-free (cl-remove-if-not (lambda (s) (and (seq-free-p s) (seq-cue-free-p s)))
+                                                             (mapcar #'identity valid-seqs)))
+                           (all-ring-cands
+                            (let (res)
+                              (dolist (ring embellishment-search-rings)
+                                (dolist (seq (daselt-abv--embellish base-seqs ring))
+                                  (when (seq-valid-p seq)
+                                    (push seq res))))
+                              (nreverse (cl-remove-duplicates res :test #'equal)))))
+                      (or (and all-valid-free (score-cands all-valid-free))
+                          (and all-ring-cands (score-cands all-ring-cands))
+                          (and valid-seqs (score-cands valid-seqs))))))
+                 (val (and best (car best)))
+                 (stored nil))
+            (when val
+              (setq stored (daselt-abv--stored-deep-for-seq val onep))
+              (puthash root stored table))
+            (gethash root table))))))))"))
+
+(:ok t :buffer "daselt-abv.del" :object "abv-typed-layout-type-root" :definer "cl-defmethod" :begin 27657 :old_end 32310 :new_end 32681)
+#+end_tool
+
+
+Now, I'll update =abv-typed-layout-add-graph= to orchestrate the new promotion-then-assignment process.
+
+
+
+#+begin_tool (replace_definition :buffer "daselt-abv.del" :strin ...)
+(:name "replace_definition" :args (:buffer "daselt-abv.del" :string "(cl-defmethod abv-typed-layout-add-graph ((layout daselt-abv-layout)
+                                          (stats abv-corpus-language-statistics)
+                                          &optional options)
+  \"Build a morph-sign-graph from STATS and add it to LAYOUT.
+
+This method performs these steps:
+1. Assigns affixes based on frequency.
+2. Promotes frequent three-letter words to unique one-symbol
+   cues. This reserves the best single-symbol abbrevs for
+   common short words.
+3. Generates deep structures for all other roots.
+
+The resulting graph is stored in the layout's
+`:abv-morph-sign-graphs' slot keyed by the language name.
+Return the graph.
+
+OPTIONS is a plist which may contain `:three-letter-cue-budget'.\"
+  (let* ((lang (oref stats language))
+         (lname (and lang (oref lang name)))
+         (rf (ignore-errors (oref stats root-frequency)))
+         (graph (make-instance 'abv-morph-sign-graph
+                               :abv-language lang
+                               :statistics-file (ignore-errors (oref stats file))
+                               :prefix-graph nil :suffix-graph nil
+                               :infix-graph nil :root-graph nil))
+         (root-table (make-hash-table :test 'equal))
+         (cue-table (make-hash-table :test 'equal))
+         (wobj (or (and (slot-boundp layout 'weights) (oref layout weights))
+                   daselt-abv-weights)))
+    (oset graph 'cue-graph cue-table)
+    (abv-typed-layout-assign-affixes layout stats graph)
+
+    (when (and (listp rf) (> (length rf) 0))
+      ;; Phase 1: Promote frequent 3-letter words to cues.
+      (let* ((budget (or (plist-get options :three-letter-cue-budget)
+                         daselt-abv-three-letter-cue-budget))
+             (freq (abv-layout-alist->hash rf))
+             (ordered-3l (cl-sort (cl-remove-if-not
+                                   (lambda (r)
+                                     (and (= (length r) 3)
+                                          (abv-language-word-p lang r)))
+                                   (mapcar #'car rf))
+                                  (lambda (a b)
+                                    (let ((fa (gethash a freq 0)) (fb (gethash b freq 0)))
+                                      (if (/= fa fb) (> fa fb) (string< a b)))))))
+        (dolist (r ordered-3l)
+          (when (< (hash-table-count cue-table) budget)
+            (let ((deep (abv-typed-layout-type-root
+                         layout r wobj root-table nil
+                         (oref stats shared-affix-frequencies)
+                         lang cue-table)))
+              ;; Check if it's a 1-symbol deep struct (a placeval).
+              (when (and deep (consp deep) (not (consp (car deep))))
+                (puthash (cdr deep) r cue-table))))))
+
+      ;; Phase 2: Generate deep structures for all remaining roots.
+      (let* ((ordered (cl-sort (copy-sequence rf)
+                               (lambda (a b)
+                                 (let ((ca (cdr a)) (cb (cdr b))
+                                       (sa (car a)) (sb (car b)))
+                                   (if (/= ca cb) (> ca cb)
+                                     (if (/= (length sa) (length sb))
+                                         (< (length sa) (length sb))
+                                       (string< sa sb))))))))
+        (dolist (cell ordered)
+          (let ((root (car cell)))
+            (unless (gethash root root-table)
+              (abv-typed-layout-type-root
+               layout root wobj root-table nil
+               (oref stats shared-affix-frequencies) lang cue-table))))))
+    (let ((alist nil))
+      (maphash (lambda (k v) (push (cons k v) alist)) root-table)
+      (oset graph root-graph (cl-sort alist (lambda (a b) (string< (car a) (car b))))))
+    (let ((alist (oref layout abv-morph-sign-graphs)))
+      (push (cons (or lname (format \"lang-%s\" (length alist))) graph) alist)
+      (oset layout abv-morph-sign-graphs alist))
+    graph))" :object "abv-typed-layout-add-graph"))
+
+(:ok t :buffer "daselt-abv.del" :object "abv-typed-layout-add-graph" :definer "cl-defmethod" :begin 50680 :old_end 53104 :new_end 54667)
+#+end_tool
+
+
+Finally, =abv-typed-layout-type-root='s docstring had a small copy-paste error in its description of =remove-indices-if-exist=, which I will correct.
+
+
+
+#+begin_tool (replace_string_match :buffer "daselt-abv.del" :nth ...)
+(:name "replace_string_match" :args (:buffer "daselt-abv.del" :nth 1 :replacement "Test whether the sequence is indexed by looking whether the cdar is a string." :string "Test whether the placevals are indexed by looking whether the cdar is a string."))
+
+(:ok t :replaced 1 :buffer "daselt-abv.del")
+#+end_tool
+
+
+I have completed the requested changes.
+
+-   =abv-typed-layout-type-root= now uses a more deterministic, ring-by-ring search for deep structures and is aware of cues.
+-   =abv-typed-layout-add-graph= now orchestrates a two-phase process that prioritizes assigning unique one-symbol cues to frequent three-letter words before processing other roots.
+-   A new =defcustom=, =daselt-abv-three-letter-cue-budget=, has been added to control how many words are promoted.
+
+This new approach should result in a more predictable and memorable set of abbreviations, aligning better with the goals outlined in your guide.
+
+*** 

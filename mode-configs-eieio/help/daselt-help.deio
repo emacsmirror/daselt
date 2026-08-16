@@ -1,0 +1,18 @@
+;;; daselt-help.deio --- EIEIO bindlist object  -*- lexical-binding: t; -*-
+;; Generated from /home/alex/proj/d-ext/d-emacs-eieio/mode-configs/help/daselt-help.dbl by convert-configs-to-eieio.el.
+
+(daselt-persistent-bindlist :form
+			    (((1 -1 -4) function
+			      avy-act-follow-in-new-tab)
+			     ((1 -1 4) function avy-act-follow)
+			     ((1 0 -3) function scroll-up-command)
+			     ((1 0 -2) function
+			      help-goto-previous-page)
+			     ((1 0 2) function help-goto-next-page)
+			     ((1 0 3) function scroll-down-command)
+			     ((2 0 -2) function help-go-back)
+			     ((2 0 2) function help-go-forward))
+			    :source-file
+			    "/home/alex/proj/d-ext/d-emacs-eieio/mode-configs/help/daselt-help.dbl")
+
+;;; daselt-help.deio ends here

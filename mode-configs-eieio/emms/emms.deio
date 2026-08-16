@@ -1,0 +1,151 @@
+;;; emms.deio --- EIEIO bindlist object  -*- lexical-binding: t; -*-
+;; Generated from /home/alex/proj/d-ext/d-emacs-eieio/mode-configs/emms/emms.dbl by convert-configs-to-eieio.el.
+
+(daselt-persistent-bindlist :form
+			    (emms-browser
+			     (emms-browser-mode-map
+			      ((1 -1 -3) function
+			       emms-browser-previous-filter)
+			      ((1 -1 -2) function
+			       emms-playlist-mode-undo)
+			      ((1 -1 2) function
+			       emms-browser-toggle-subitems)
+			      ((1 -1 3) function
+			       emms-browser-next-filter)
+			      ((1 0 -5) function describe-mode)
+			      ((1 0 -4) function scroll-down-command)
+			      ((1 0 -3) function previous-line)
+			      ((1 0 -2) function backward-char)
+			      ((1 0 2) function forward-char)
+			      ((1 0 3) function next-line)
+			      ((1 0 4) function scroll-up-command)
+			      ((1 0 5) function emms-isearch-buffer)
+			      ((2 -1 -3) function
+			       emms-browser-clear-playlist)
+			      ((2 -1 -2) function
+			       emms-browser-prev-non-track)
+			      ((2 0 -5) function emms-browser-lookup)
+			      ((2 0 -3) function
+			       emms-browser-move-up-level)
+			      ((3 0 -5) function
+			       emms-browser-view-in-dired)
+			      ((3 0 5) function daselt-emms-browse-map)
+			      ((4 -1 -3) function
+			       emms-browser-delete-files)
+			      ((4 -1 -2) function emms-volume-lower)
+			      ((4 -1 2) function emms-volume-raise)
+			      ((4 0 -5) function
+			       daselt-emms-browser-lookup-map)
+			      ((4 0 -2) function
+			       emms-browser-add-tracks)
+			      ((4 0 -1) function
+			       emms-browser-bury-buffer)
+			      ((4 0 2) function
+			       emms-browser-add-tracks-and-play)
+			      ((4 0 5) function
+			       daselt-emms-browser-search-map)
+			      ((8 -1 -4) function
+			       emms-browser-collapse-all)
+			      ((8 -1 -3) function
+			       emms-browser-expand-to-level-2)
+			      ((8 -1 -2) function
+			       emms-browser-expand-to-level-3)
+			      ((8 -1 2) function
+			       emms-browser-expand-to-level-4)
+			      ((8 -1 4) function
+			       emms-browser-expand-all))
+			     (daselt-emms-browse-map
+			      ("A" function emms-browse-by-album)
+			      ("a" function emms-browse-by-artist)
+			      ("c" function emms-browse-by-composer)
+			      ("g" function emms-browse-by-genre)
+			      ("p" function emms-browse-by-performer)
+			      ("y" function emms-browse-by-year))
+			     (daselt-emms-browser-search-map
+			      ("A" function
+			       emms-browser-search-by-album)
+			      ("a" function
+			       emms-browser-search-by-artist)
+			      ("c" function
+			       emms-browser-search-by-composer)
+			      ("g" function
+			       emms-browser-search-by-genre)
+			      ("p" function
+			       emms-browser-search-by-performer)
+			      ("y" function
+			       emms-browser-search-by-year)))
+			    :source-file
+			    "/home/alex/proj/d-ext/d-emacs-eieio/mode-configs/emms/emms.dbl")
+
+(daselt-persistent-bindlist :form
+			    (emms-playlist-mode
+			     (daselt-emms-playlist-mode-limit-map
+			      ("A" function
+			       emms-playlist-limit-to-info-albumartist)
+			      ("N" function
+			       emms-playlist-limit-to-info-note)
+			      ("a" function
+			       emms-playlist-limit-to-info-artist)
+			      ("b" function
+			       emms-playlist-limit-to-info-album)
+			      ("c" function
+			       emms-playlist-limit-to-info-composer)
+			      ("d" function
+			       emms-playlist-limit-to-description)
+			      ("g" function
+			       emms-playlist-limit-to-info-genre)
+			      ("n" function
+			       emms-playlist-limit-to-name)
+			      ("p" function
+			       emms-playlist-limit-to-info-performer)
+			      ("t" function
+			       emms-playlist-limit-to-info-title)
+			      ("y" function
+			       emms-playlist-limit-to-info-year)
+			      ((4 0 -2) function
+			       emms-playlist-limit-to-all))
+			     (emms-playlist-mode-map
+			      ((1 -1 -2) function
+			       emms-playlist-mode-undo)
+			      ((1 0 -5) function describe-mode)
+			      ((1 0 -4) function scroll-down-command)
+			      ((1 0 -3) function previous-line)
+			      ((1 0 -2) function backward-char)
+			      ((1 0 -1) function emms-seek-backward)
+			      ((1 0 1) function emms-seek-forward)
+			      ((1 0 2) function forward-char)
+			      ((1 0 3) function next-line)
+			      ((1 0 4) function scroll-up-command)
+			      ((1 0 5) function emms-isearch-buffer)
+			      ((1 1 3) function
+			       emms-playlist-mode-yank)
+			      ((2 -1 -3) function emms-playlist-clear)
+			      ((2 -1 3) function
+			       emms-playlist-set-playlist-buffer)
+			      ((2 1 -3) function
+			       emms-playlist-mode-kill-track)
+			      ((2 1 -2)
+			       . daselt-emms-playlist-mode-limit-map)
+			      ((2 1 2) . emms-playlist-sort-map)
+			      ((3 1 3) function
+			       emms-playlist-mode-kill-entire-track)
+			      ((4 -1 -4) function
+			       emms-tag-editor-rename)
+			      ((4 -1 -2) function emms-volume-lower)
+			      ((4 -1 2) function emms-volume-raise)
+			      ((4 -1 4) function
+			       emms-playlist-mode-play-smart)
+			      ((4 0 -3) function
+			       emms-playlist-mode-shift-track-up)
+			      ((4 0 -2) function emms-pause)
+			      ((4 0 3) function
+			       emms-playlist-mode-shift-track-down)
+			      ((4 1 2) function emms-tag-editor-edit)
+			      ((4 1 3) function
+			       emms-playlist-mode-yank-pop)
+			      ((6 1 3) function
+			       emms-playlist-mode-current-kill)))
+			    :source-file
+			    "/home/alex/proj/d-ext/d-emacs-eieio/mode-configs/emms/emms.dbl")
+
+;;; emms.deio ends here

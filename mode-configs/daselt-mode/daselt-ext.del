@@ -54,33 +54,33 @@
   "List of commands for which analogs are created that open a new buffer.")
 
 (defconst daselt-subsentence-command-list
-          (remq nil `(backward-sentence forward-sentence backward-kill-sentence kill-sentence ,(if (package-installed-p 'expand-region) 'er/mark-sentence) daselt-backward-transpose-sentences))
-          "List of commands for which subsentence analogs are created in.")
+  (remq nil `(backward-sentence forward-sentence backward-kill-sentence kill-sentence ,(if (package-installed-p 'expand-region) 'er/mark-sentence) daselt-backward-transpose-sentences))
+  "List of commands for which subsentence analogs are created in.")
 
 (defconst daselt-backup-limit
-                  100
-                  "Number of backups `daselt-backup-file' should keep.")
+  100
+  "Number of backups `daselt-backup-file' should keep.")
 
 (defcustom daselt-mode-tab-bar-status-functions
-                  '(tab-new tab-bar-new-tab)
-                  "Functions around which `daselt-mode-keep-tab-bar-status' should be
+  '(tab-new tab-bar-new-tab)
+  "Functions around which `daselt-mode-keep-tab-bar-status' should be
 wrapped.
 
 Only used if `daselt-mode-keep-tab-bar-status' is t."
-                  :type '(repeat function)
-                  :group 'daselt-mode)
+  :type '(repeat function)
+  :group 'daselt-mode)
 
 (defcustom daselt-C-4-0-2-contexts-list
-              '((minibuffer-mode . minibuffer-complete-and-exit)
+  '((minibuffer-mode . minibuffer-complete-and-exit)
     (special-mode . daselt-follow-in-other-window)
     (LaTeX-mode . (lambda () (latex/forward-environment 1)))
     (vterm-mode . vterm-send-tab)
     (emacs-lisp-mode . sp-next-sexp)
     (org-mode . daselt--org-C-4-0-2-action)
     (gnus-article-mode . #'gnus-article-show-summary))
-              "A list defining actions for `daselt-C-4-0-2' across different modes."
-              :type '(repeat (cons symbol sexp))
-              :group 'daselt-mode)
+  "A list defining actions for `daselt-C-4-0-2' across different modes."
+  :type '(repeat (cons symbol sexp))
+  :group 'daselt-mode)
 
 (defun daselt--org-C-4-0-2-action ()
   "Perform the Org mode action for `daselt-C-4-0-2'.
@@ -111,23 +111,23 @@ next item as appropriate.  Otherwise call `org-open-at-point-global'."
     (org-open-at-point-global))))
 
 (defcustom daselt-C-1-0-2-contexts-list
-          '((rectangle-mark-mode . (lambda () (rectangle-forward-char 1)))
+  '((rectangle-mark-mode . (lambda () (rectangle-forward-char 1)))
     (minibuffer-mode . daselt-move-right-or-exit)
     (image-mode . (lambda () (image-forward-hscroll 1)))
     (pdf-view-mode . (lambda () (image-forward-hscroll 1)))
     (vterm-mode . vterm-send-right))
-          "Actions for `daselt-C-1-0-2' in different modes."
-          :type '(repeat (cons symbol sexp))
-          :group 'daselt-mode)
+  "Actions for `daselt-C-1-0-2' in different modes."
+  :type '(repeat (cons symbol sexp))
+  :group 'daselt-mode)
 
 (defcustom daselt-C-1-0--2-contexts-list
-    '((rectangle-mark-mode . (lambda () (rectangle-backward-char 1)))
+  '((rectangle-mark-mode . (lambda () (rectangle-backward-char 1)))
     (image-mode . (lambda () (image-backward-hscroll 1)))
     (pdf-view-mode . (lambda () (image-backward-hscroll 1)))
     (vterm-mode . vterm-send-left))
-    "Actions for `daselt-C-1-0--2' in different modes."
-    :type '(repeat (cons symbol sexp))
-    :group 'daselt-mode)
+  "Actions for `daselt-C-1-0--2' in different modes."
+  :type '(repeat (cons symbol sexp))
+  :group 'daselt-mode)
 
 (defcustom daselt-C-1-0--3-contexts-list
   '((vterm-copy-mode . previous-line)
@@ -142,36 +142,36 @@ next item as appropriate.  Otherwise call `org-open-at-point-global'."
   :group 'daselt-mode)
 
 (defcustom daselt-C-1-0-3-contexts-list
-            '((vterm-copy-mode . next-line)
+  '((vterm-copy-mode . next-line)
     (vterm-mode . vterm-send-down)
     (minibuffer-mode . next-line-or-history-element)
     (rectangle-mark-mode . (lambda () rectangle-next-line 1))
     (pdf-view-mode . (lambda () (pdf-view-scroll-up-or-next-page 1)))
     (image-mode . image-next-line)
     (eshell-hist-mode . eshell-next-input))
-            "Actions for `daselt-C-1-0-3' across different modes."
-            :type '(repeat (cons symbol sexp))
-            :group 'daselt-mode)
+  "Actions for `daselt-C-1-0-3' across different modes."
+  :type '(repeat (cons symbol sexp))
+  :group 'daselt-mode)
 
 (defcustom daselt-C-1-0--4-contexts-list
-            '((pdf-view-mode . pdf-view-previous-page-command)
+  '((pdf-view-mode . pdf-view-previous-page-command)
     (minibuffer-mode . previous-line-or-history-element)
     (image-mode . image-previous-frame)
     (vterm-copy-mode . scroll-down-command)
     (vterm-mode . vterm-send-prior))
-            "Actions for `daselt-C-1-0--4' across different modes."
-            :type '(repeat (cons symbol sexp))
-            :group 'daselt-mode)
+  "Actions for `daselt-C-1-0--4' across different modes."
+  :type '(repeat (cons symbol sexp))
+  :group 'daselt-mode)
 
 (defcustom daselt-C-1-0-4-contexts-list
-        '((pdf-view-mode . pdf-view-next-page-command)
+  '((pdf-view-mode . pdf-view-next-page-command)
     (minibuffer-mode . next-line-or-history-element)
     (image-mode . image-next-frame)
     (vterm-copy-mode . scroll-up-command)
     (vterm-mode . vterm-send-next))
-        "Actions for `daselt-C-1-0-4' across different modes."
-        :type '(repeat (cons symbol sexp))
-        :group 'daselt-mode)
+  "Actions for `daselt-C-1-0-4' across different modes."
+  :type '(repeat (cons symbol sexp))
+  :group 'daselt-mode)
 
 
 
@@ -203,7 +203,7 @@ is called instead."
 Replacements are specified in `daselt-special-read-answer-bindlist'.
 To be wrapped around `read-multiple-choice'."
   (declare (ftype (function (function string list &optional string
-                                     boolean boolean boolean)
+                                      boolean boolean boolean)
                             t)))
   (if original
       (funcall fun prompt choices help-string show-help long-form)
@@ -230,12 +230,12 @@ To be wrapped around `read-multiple-choice'."
 These are specified in `daselt-special-read-answer-bindlist'.  Wraps around
 `read-answer'."
   (let* ((keylst (mapcar (lambda (bind)
-                             (cons (cdr bind)
+                           (cons (cdr bind)
                                  (string-to-char
                                   (daselt-bind-string bind))))
                          daselt-special-read-answer-bindlist))
          (newans (mapcar (lambda (answer)
-                             (let ((repl (alist-get (cadr answer) keylst)))
+                           (let ((repl (alist-get (cadr answer) keylst)))
                              (list (car answer)
                                    (or repl (cadr answer))
                                    (caddr answer))))
@@ -549,14 +549,14 @@ lines."
       (let ((level start-level))
         (while (not (or (< level start-level) (bobp)))
           (if invisible-ok
-                          (outline-next-heading)
-                  (outline-next-visible-heading 1))
+              (outline-next-heading)
+            (outline-next-visible-heading 1))
           (setq level (funcall outline-level)))
         (setq start-level level))
       (setq arg (- arg 1))))
   (if outline-search-function
-                  (funcall outline-search-function nil nil t t)
-          (looking-at outline-regexp)))
+      (funcall outline-search-function nil nil t t)
+    (looking-at outline-regexp)))
 
 (defun daselt-switch-to-messages ()
   "Switch to messages buffer."
@@ -577,22 +577,22 @@ lines."
 
 ;;;;;; Context-Specific behavior
 (defun daselt-C-1-0-2 ()
-      "Contextual command on `C-(1 0 2)'.
+  "Contextual command on `C-(1 0 2)'.
 
 Mode-specific contexts can be edited by changing `daselt-C-1-0-2-contexts-list`.
 Default behavior is to move cursor one character forward."
-      (interactive)
-      (daselt--funcall-first-mode-match daselt-C-1-0-2-contexts-list #'forward-char))
+  (interactive)
+  (daselt--funcall-first-mode-match daselt-C-1-0-2-contexts-list #'forward-char))
 
 (defun daselt-C-1--1-0 ()
-        "Like `back-button-local-backward' but interacts better with `daselt-C-4-0-2'."
-        (declare (ftype (function nil t)))
-        (interactive)
-        (cl-letf (((symbol-function 'back-button-push-mark)
+  "Like `back-button-local-backward' but interacts better with `daselt-C-4-0-2'."
+  (declare (ftype (function nil t)))
+  (interactive)
+  (cl-letf (((symbol-function 'back-button-push-mark)
              (lambda ()
-                     (if (eq last-command #'daselt-C-4-0-2)
-                               (set-marker (mark-marker) (point) (current-buffer))
-                       (push-mark)))))
+               (if (eq last-command #'daselt-C-4-0-2)
+                   (set-marker (mark-marker) (point) (current-buffer))
+                 (push-mark)))))
     (back-button-local-backward)))
 
 (defun daselt-C-1-0--2 ()
@@ -622,12 +622,12 @@ Default behavior is to move cursor line down."
   (daselt--funcall-first-mode-match daselt-C-1-0-3-contexts-list #'next-line))
 
 (defun daselt-C-1-0--4 ()
-      "Contextual command on `C-(1 0 -4)'.
+  "Contextual command on `C-(1 0 -4)'.
 
 Mode-specific contexts can be edited by changing
 `daselt-C-1-0--4-contexts-list`. Default behavior is to move one page up."
-      (interactive)
-      (daselt--funcall-first-mode-match daselt-C-1-0--4-contexts-list #'scroll-down-command))
+  (interactive)
+  (daselt--funcall-first-mode-match daselt-C-1-0--4-contexts-list #'scroll-down-command))
 
 (defun daselt-C-1-0-4 ()
   "Contextual command on `C-(1 0 4)'.
@@ -774,7 +774,8 @@ same directory as the file."
     (copy-file file backup-file t)
     (let ((backups (sort (directory-files
                           directory t
-                          (concat (regexp-quote file) "-.*\\.el$"))
+                          (concat (regexp-quote (file-name-nondirectory file))
+                                  "-[0-9]\\{8\\}-[0-9]\\{6\\}\\'"))
                          #'file-newer-than-file-p)))
       (when (> (length backups) daselt-backup-limit)
         (dolist (old-backup (nthcdr daselt-backup-limit backups))
@@ -850,8 +851,8 @@ ARG determines the scope of the kill."
   "Insert string \"lambda\".  With ARG, insert \"λ\" symbol."
   (interactive "P")
   (if arg
-                      (insert "λ")
-            (insert "lambda")))
+      (insert "λ")
+    (insert "lambda")))
 
 ;;;;;; Declaring
 (defun daselt-generate-declare-function ()
@@ -933,7 +934,9 @@ file."
            ((daselt-base-search-at-line-start ";;; Code")
             (end-of-line)
             (insert (format "\n;;;; Preamble\n%s"
-                            defvar-statement)))))))));;;;;; Recentering
+                            defvar-statement)))))))))
+
+;;;;;; Recentering
 (defun daselt-recenter-top ()
   "Recenter the screen with the current line at the top."
   (interactive)
@@ -987,7 +990,7 @@ file."
   (message "Invisible text is searched."))
 
 (defun daselt-isearch-backward-thing-at-point ()
-  "Do incremental search forward for the thing found near point.
+  "Do incremental search backward for the thing found near point.
 
 Like ordinary incremental search except that the thing found at point
 is added to the search string initially.  The thing is defined by
@@ -997,9 +1000,9 @@ to find a thing at point.  For example, when the list contains the
 symbol `region' and the region is active, then text from the active
 region is added to the search string."
   (interactive)
-  (isearch-forward nil 1)
+  (isearch-backward nil 1)
   (let ((bounds (seq-some (lambda (thing)
-                                    (bounds-of-thing-at-point thing))
+                            (bounds-of-thing-at-point thing))
                           isearch-forward-thing-at-point)))
     (cond
      (bounds
@@ -1040,9 +1043,8 @@ effect on it."
 Like ordinary incremental search except that the symbol found at point
 is added to the search string initially as a regexp surrounded by
 symbol boundary constructs \\_< and \\_>.  See the command
-`daselt-ext-isearch-backward-symbol' for more information.  With a
-prefix argument, search for ARGth symbol backward if ARG is positive,
-or search for ARGth symbol backward if ARG is negative."
+`daselt-isearch-backward-symbol' for more information.  With a
+prefix argument ARG, repeat the backward search ARG times."
   (interactive "P")
   (daselt-isearch-backward-symbol nil 1)
   (let ((bounds (find-tag-default-bounds))
@@ -1129,8 +1131,8 @@ Calls `daselt-replace-listwise' to perform the exchange."
   (daselt-replace-listwise string1 string2 string1))
 
 (defun daselt-replace-string-backward
-            (from-string to-string &optional delimited start end
-     region-noncontiguous-p)
+    (from-string to-string &optional delimited start end
+		 region-noncontiguous-p)
   "Perform backward string replacement from FROM-STRING to TO-STRING.
 
 DELIMITED, START, END, and REGION-NONCONTIGUOUS-P are as in
@@ -1153,8 +1155,8 @@ DELIMITED, START, END, and REGION-NONCONTIGUOUS-P are as in
   (perform-replace from-string to-string nil nil delimited
                    nil nil start end t region-noncontiguous-p))
 (defun daselt-replace-regexp-backward
-                    (regexp to-string &optional delimited start end
-     region-noncontiguous-p)
+    (regexp to-string &optional delimited start end
+	    region-noncontiguous-p)
   "Perform backward regexp replacement from REGEXP to TO-STRING.
 
 DELIMITED, START, END, and REGION-NONCONTIGUOUS-P are as in
@@ -1177,8 +1179,8 @@ DELIMITED, START, END, and REGION-NONCONTIGUOUS-P are as in
   (perform-replace regexp to-string nil t delimited
                    nil nil start end t region-noncontiguous-p))
 (defun daselt-query-replace-string-backward
-        (from-string to-string &optional delimited start end
-     region-noncontiguous-p)
+    (from-string to-string &optional delimited start end
+		 region-noncontiguous-p)
   "Perform backward interactive query replace from FROM-STRING to TO-STRING.
 
 DELIMITED, START, END, and REGION-NONCONTIGUOUS-P are as in
@@ -1201,8 +1203,8 @@ DELIMITED, START, END, and REGION-NONCONTIGUOUS-P are as in
   (perform-replace from-string to-string t nil delimited
                    nil nil start end t region-noncontiguous-p))
 (defun daselt-query-replace-regexp-backward
-            (regexp to-string &optional delimited start end
-     region-noncontiguous-p)
+    (regexp to-string &optional delimited start end
+	    region-noncontiguous-p)
   "Perform backward interactive query replace from REGEXP to TO-STRING.
 
 DELIMITED, START, END, and REGION-NONCONTIGUOUS-P are as in
@@ -1231,8 +1233,8 @@ DELIMITED, START, END, and REGION-NONCONTIGUOUS-P are as in
                   "Replace string in buffer: " nil)))
      (list (car common) (cadr common))))
   (save-excursion
-          (goto-char (point-min))
-          (while (search-forward from-string nil t)
+    (goto-char (point-min))
+    (while (search-forward from-string nil t)
       (replace-match to-string nil t))))
 (defun daselt-replace-regexp-throughout-buffer (from-regexp replacement)
   "Replace all instances of FROM-REGEXP with REPLACEMENT in the buffer."
@@ -1241,12 +1243,13 @@ DELIMITED, START, END, and REGION-NONCONTIGUOUS-P are as in
                   "Replace regexp in buffer: " nil)))
      (list (car common) (cadr common))))
   (save-excursion
-      (goto-char (point-min))
-      (while (re-search-forward from-regexp nil t)
+    (goto-char (point-min))
+    (while (re-search-forward from-regexp nil t)
       (replace-match replacement))))
+
 (defun daselt-replace-string-throughout-directory
-            (from-string to-string dir &optional filetest dirtest allfiles)
-      "Replace FROM-STRING with TO-STRING in files under DIR.
+    (from-string to-string dir &optional filetest dirtest allfiles)
+  "Replace FROM-STRING with TO-STRING in files under DIR.
 
 FILETEST can be a regexp string or a predicate function.  If a regexp,
 only files whose names match it are processed.  If a function, it is
@@ -1255,24 +1258,24 @@ called with the filename and must return non-nil to process.
 DIRTEST is similar for filtering directories to recurse into.
 
 If ALLFILES is non-nil, hidden files and directories are included."
-      (interactive "sString: \nsReplacement: \nDDirectory: ")
-      (let* ((buf (current-buffer))
+  (interactive "sString: \nsReplacement: \nDDirectory: ")
+  (let* ((buf (current-buffer))
          (newfiletest (daselt--coerce-to-predicate filetest))
          (newdirtest  (daselt--coerce-to-predicate dirtest))
          (action (lambda (fname)
-                       (set-buffer (find-file-noselect fname))
-                       (daselt-replace-string-throughout-buffer
+                   (set-buffer (find-file-noselect fname))
+                   (daselt-replace-string-throughout-buffer
                     from-string to-string)))
          (test (lambda (idx flist)
-                     (funcall newfiletest (nth idx flist)))))
+                 (funcall newfiletest (nth idx flist)))))
     (save-excursion
-          (daselt-dirs-recurse-through-directory
+      (daselt-dirs-recurse-through-directory
        dir (list (cons action test)) newdirtest nil allfiles)
-          (set-buffer buf))))
+      (set-buffer buf))))
 
 (defun daselt-replace-regexp-throughout-directory
-        (regexp replacement dir &optional filetest dirtest allfiles)
-    "Replace REGEXP with REPLACEMENT in files under DIR.
+    (regexp replacement dir &optional filetest dirtest allfiles)
+  "Replace REGEXP with REPLACEMENT in files under DIR.
 
 FILETEST can be a regexp string or a predicate function.  If a regexp,
 only files whose names match it are processed.  If a function, it is
@@ -1281,20 +1284,20 @@ called with the filename and must return non-nil to process.
 DIRTEST is similar for filtering directories to recurse into.
 
 If ALLFILES is non-nil, hidden files and directories are included."
-    (interactive "sString: \nsReplacement: \nDDirectory: ")
-    (let* ((buf (current-buffer))
+  (interactive "sString: \nsReplacement: \nDDirectory: ")
+  (let* ((buf (current-buffer))
          (newfiletest (daselt--coerce-to-predicate filetest))
          (newdirtest  (daselt--coerce-to-predicate dirtest))
          (action (lambda (fname)
-                     (set-buffer (find-file-noselect fname))
-                     (daselt-replace-regexp-throughout-buffer
+                   (set-buffer (find-file-noselect fname))
+                   (daselt-replace-regexp-throughout-buffer
                     regexp replacement)))
          (test (lambda (idx flist)
-                   (funcall newfiletest (nth idx flist)))))
+                 (funcall newfiletest (nth idx flist)))))
     (save-excursion
-        (daselt-dirs-recurse-through-directory
+      (daselt-dirs-recurse-through-directory
        dir (list (cons action test)) newdirtest nil allfiles)
-        (set-buffer buf))))
+      (set-buffer buf))))
 
 (defun daselt--coerce-to-predicate (filetest)
   "Coerce FILETEST to a predicate function.
@@ -1347,6 +1350,7 @@ Ignore the override map."
               (push (lookup-key (cdr x) (kbd key)) active-maps)))
           minor-mode-map-alist)
     (make-composed-keymap (nreverse active-maps))))
+
 ;;;;;; Macros to create further `daselt-mode' commands
 (daselt-base-def-by-forms
  ((let ((str-is-top (string= str "top")))

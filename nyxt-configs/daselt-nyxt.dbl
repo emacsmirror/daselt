@@ -1,0 +1,191 @@
+;;;; override-map
+
+;;;; map
+(map
+;;;;; Coordinates
+;;;;;; C-
+;;;;;;; C-1
+;;;;;;;; C-1--1
+ (("C-" . (1 -1 -5)) . "'visual-mode")
+ (("C-" . (1 -1 -4)) . "'follow-hint-new-buffer-focus")
+ (("C-" . (1 -1 -3)) . "'set-url-new-buffer")
+ (("C-" . (1 -1 3)) . "delete-buffer")
+ (("C-" . (1 -1 4)) . "'follow-hint")
+ (("C-" . (1 -1 5)) . "'visual-mode")
+
+;;;;;;;; C-1-0
+ (("C-" . (1 0 -1)) . "'remove-search-marks")
+ (("C-" . (1 0 1)) . "'search-buffer")
+ (("C-" . (1 0 5)) . "'set-url")
+
+;;;;;;;; C-1-1
+ (("C-" . (1 1 -3)) . "'copy")
+ (("C-" . (1 1 3)) . "'paste")
+
+;;;;;;; C-2
+;;;;;;;; C-2--1
+ (("C-" . (2 -1 -5)) . "'toggle-checkboxes")
+ (("C-" . (2 -1 -2)) . "'bookmark-current-url")
+ (("C-" . (2 -1 5)) . "'autofill")
+
+;;;;;;;; C-2-0
+ (("C-" . (2 0 -2)) . "'history-backward")
+ (("C-" . (2 0 2)) . "'history-forward")
+
+;;;;;;;; C-2-1
+ (("C-" . (2 1 -3)) . "'copy-url")
+ (("C-" . (2 1 -2)) . "'no-image-mode")
+ (("C-" . (2 1 0)) . "'no-script-mode")
+ (("C-" . (2 1 2)) . "'no-webgl-mode")
+ (("C-" . (2 1 3)) . "'paste-from-clipboard-ring")
+
+;;;;;;; C-3
+;;;;;;;; C-3--1
+ (("C-" . (3 -1 2)) . "'set-url-from-bookmark")
+
+;;;;;;;; C-3-1
+ (("C-" . (3 1 -3)) . "'copy-title")
+
+;;;;;;; C-5
+;;;;;;;; C-5--1
+ (("C-" . (5 -1 -2)) . "'annotate-highlighted-text")
+ (("C-" . (5 -1 2)) . "'annotate-current-url")
+
+;;;;;;;; C-5-1
+ (("C-" . (5 1 -3)) . "'copy-username")
+
+;;;;;;; C-6
+;;;;;;;; C-6--1
+ (("C-" . (6 -1 -2)) . "'switch-buffer-previous")
+ (("C-" . (6 -1 2)) . "'switch-buffer-next")
+
+;;;;;;;; C-6-0
+ (("C-" . (6 0 -3)) . "'unzoom-page")
+ (("C-" . (6 0 3)) . "'zoom-page")
+
+;;;;;;;; C-6-1
+ (("C-" . (6 1 -3)) . "'copy-password")
+
+;;;;;;; C-8
+;;;;;;;; C-8--1
+ (("C-" . (8 -1 -4)) . "'jump-to-heading-buffers")
+ (("C-" . (8 -1 -3)) . "'go-up")
+ (("C-" . (8 -1 -2)) . "'go-previous")
+ (("C-" . (8 -1 2)) . "'go-next")
+ (("C-" . (8 -1 3)) . "'go-to-homepage")
+ (("C-" . (8 -1 4)) . "'jump-to-heading")
+
+;;;;;;;; C-8-0
+ (("C-" . (8 0 -2)) . "'previous-heading")
+ (("C-" . (8 0 2)) . "'next-heading")
+
+;;;;;;;; C-8-1
+ (("C-" . (8 1 -3)) . "'copy-placeholder")
+
+;;;;;; s-
+;;;;;;; s-1
+;;;;;;;; s-1--1
+ (("s-" . (1 -1 -5)) . "'watch-mode")
+ (("s-" . (1 -1 -4)) . "'follow-hint-new-buffer")
+ (("s-" . (1 -1 5)) . "'cruise-control-mode")
+
+;;;;;;;; s-1-0
+ (("s-" . (1 0 -1)) . "'edit-in-external-editor")
+ (("s-" . (1 0 1)) . "'download-open-file")
+
+;;;;;;;; s-1-1
+ (("s-" . (1 1 2)) . "'execute-command")
+
+;;;;;;; s-2
+;;;;;;;; s-2--1
+ (("s-" . (2 -1 -5)) . "'repeat-mode")
+ (("s-" . (2 -1 -2)) . "'bookmark-buffer-url")
+ (("s-" . (2 -1 5)) . "'preview-mode")
+
+;;;;;;;; s-2-1
+ (("s-" . (2 1 -3)) . "'copy-hint-url")
+
+;;;;;;; s-3
+;;;;;;;; s-3--1
+ (("s-" . (3 -1 2)) . "'list-bookmarks")
+
+;;;;;;; s-4
+;;;;;;;; s-4-0
+ (("s-" . (4 0 4)) . "'quite")
+
+;;;;;;; s-5
+;;;;;;;; s-5--1
+ (("s-" . (5 -1 -2)) . "'show-annotations")
+ (("s-" . (5 -1 2)) . "'show-annotation")
+
+;;;;;;; s-6
+;;;;;;;; s-6-0
+ (("s-" . (6 0 -3)) . "'reset-page-zoom")
+
+;;;;;;;; s-6-1
+ (("s-" . (6 1 -3)) . "'copy-password-prompt-details")
+
+;;;;;; s-C-
+;;;;;;; s-C-1
+;;;;;;;; s-C-1--1
+ (("s-C-" . (1 -1 -4)) . "'reload-current-buffer")
+ (("s-C-" . (1 -1 -3)) . "'make-buffer-focus")
+
+;;;;;;;; s-C-1-0
+ (("s-C-" . (1 0 1)) . "'search-buffers")
+
+;;;;;;; s-C-3
+;;;;;;;; s-C-3--1
+ (("s-C-" . (3 -1 -2)) . "'bookmark-url")
+ (("s-C-" . (3 -1 2)) . "'bookmark-hint")
+
+;;;;;;; s-C-5
+;;;;;;;; s-C-5--1
+ (("s-C-" . (5 -1 2)) . "'show-annotations-for-current-url"))
+
+;;;; prompt-buffer-mode-map
+(prompt-buffer-mode-map
+;;;;; Coordinates
+;;;;;;; 7
+;;;;;;;; 7-0
+ ((7 0 -4) . #'first-suggestion)
+ ((7 0 4) . #'last-suggestion)
+
+;;;;;; C-
+;;;;;;; C-4
+;;;;;;;; C-4-0
+ (("C-" . (4 0 -3)) . #'previous-suggestion)
+ (("C-" . (4 0 3)) . #'next-suggestion)
+
+;;;;;; H-
+;;;;;;; H-1
+;;;;;;;; H-1--1
+ (("H-" . (1 -1 -3)) . "'unmark-all")
+ (("H-" . (1 -1 -2)) . "'toggle-attributes-display")
+ (("H-" . (1 -1 2)) . "'toggle-mark-all")
+ (("H-" . (1 -1 3)) . "'mark-all")
+
+;;;;;;;; H-1-0
+ (("H-" . (1 0 -2)) . "'set-action-on-return")
+ (("H-" . (1 0 2)) . "'run-action-on-return"))
+
+;;;; visual-mode-map
+(visual-mode-map
+;;;;; Coordinates
+;;;;;;; 7
+;;;;;;;; 7-0
+ ((7 0 -2) . "'beginning-line")
+ ((7 0 2) . "'end-line")
+
+;;;;;; C-
+;;;;;;; C-1
+;;;;;;;; C-1--1
+ (("C-" . (1 -1 -3)) . "'toggle-mark")
+ (("C-" . (1 -1 3)) . "'select-paragraph")
+
+;;;;;;; C-2
+;;;;;;;; C-2-0
+ (("C-" . (2 0 -3)) . "'backward-sentence")
+ (("C-" . (2 0 -2)) . "'backward-word")
+ (("C-" . (2 0 2)) . "'forward-word")
+ (("C-" . (2 0 3)) . "'forward-sentence"))

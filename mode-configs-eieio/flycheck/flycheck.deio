@@ -1,0 +1,23 @@
+;;; flycheck.deio --- EIEIO bindlist object  -*- lexical-binding: t; -*-
+;; Generated from /home/alex/proj/d-ext/d-emacs-eieio/mode-configs/flycheck/flycheck.dbl by convert-configs-to-eieio.el.
+
+(daselt-persistent-bindlist :form
+			    (flycheck-error-list-mode-map
+			     ((4 -1 -3) function
+			      flycheck-error-list-check-source)
+			     ((4 -1 -2) function
+			      flycheck-error-list-set-filter)
+			     ((4 -1 2) function
+			      flycheck-error-list-reset-filter)
+			     ((4 0 -3) function
+			      flycheck-error-list-previous-error)
+			     ((4 0 -2) function
+			      flycheck-error-list-explain-error)
+			     ((4 0 2) function
+			      flycheck-error-list-goto-error)
+			     ((4 0 3) function
+			      flycheck-error-list-next-error))
+			    :source-file
+			    "/home/alex/proj/d-ext/d-emacs-eieio/mode-configs/flycheck/flycheck.dbl")
+
+;;; flycheck.deio ends here

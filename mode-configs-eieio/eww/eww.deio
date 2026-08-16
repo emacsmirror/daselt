@@ -1,0 +1,39 @@
+;;; eww.deio --- EIEIO bindlist object  -*- lexical-binding: t; -*-
+;; Generated from /home/alex/proj/d-ext/d-emacs-eieio/mode-configs/eww/eww.dbl by convert-configs-to-eieio.el.
+
+(daselt-persistent-bindlist :form
+			    (((1 -1 -5) function eww-toggle-fonts)
+			     ((1 -1 -4) function
+			      avy-act-follow-in-new-tab)
+			     ((1 -1 4) function avy-act-follow)
+			     ((1 0 -4) function scroll-down-command)
+			     ((1 0 -2) function eww-previous-url)
+			     ((1 0 2) function eww-next-url)
+			     ((1 0 4) function scroll-up-command)
+			     ((1 0 5) function eww)
+			     ((1 1 -3) function eww-copy-page-url)
+			     ((1 1 -2) function eww-download)
+			     ((2 -1 -4) function eww-list-histories)
+			     ((2 -1 -2) function eww-add-bookmark)
+			     ((2 -1 2) function eww-list-bookmarks)
+			     ((2 -1 4) function eww-switch-to-buffer)
+			     ((2 0 -4) function beginning-of-buffer)
+			     ((2 0 -2) function eww-back-url)
+			     ((2 0 -1) function
+			      daselt-eww-search-in-new-horizontal-window)
+			     ((2 0 1) function
+			      daselt-eww-search-in-new-vertical-window)
+			     ((2 0 2) function eww-forward-url)
+			     ((2 0 4) function end-of-buffer)
+			     ((2 1 0) function
+			      eww-browse-with-external-browser)
+			     ((3 -1 -4) function eww-reload)
+			     ((4 0 -4) function eww-toggle-images)
+			     ((4 0 2) function eww-follow-link)
+			     ((4 1 0) function eww-download)
+			     ((6 0 -3) function
+			      daselt-eww-search-in-new-tab))
+			    :source-file
+			    "/home/alex/proj/d-ext/d-emacs-eieio/mode-configs/eww/eww.dbl")
+
+;;; eww.deio ends here

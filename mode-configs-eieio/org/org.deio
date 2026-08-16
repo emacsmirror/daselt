@@ -1,0 +1,104 @@
+;;; org.deio --- EIEIO bindlist object  -*- lexical-binding: t; -*-
+;; Generated from /home/alex/proj/d-ext/d-emacs-eieio/mode-configs/org/org.dbl by convert-configs-to-eieio.el.
+
+(daselt-persistent-bindlist :form
+			    (((0 0 -6) function cdlatex-math-symbol)
+			     ((2 -1 3))
+			     (("C-" 4 -1 2) function
+			      org-insert-structure-template)
+			     (("M-" 4 -1 2) function org-todo)
+			     (("C-" 4 0 -4) function
+			      org-previous-block)
+			     (("C-" 4 0 -3) function org-previous-item)
+			     (("C-" 4 0 -2) function
+			      org-backward-element)
+			     (("C-" 4 0 2) function
+			      org-forward-element)
+			     (("C-" 4 0 3) function org-next-item)
+			     (("C-" 4 0 4) function org-next-block)
+			     (("C-" 7 -1 -4) function org-global-cycle)
+			     (("C-" 7 -1 2) function org-todo)
+			     (("C-" 7 -1 4) function org-cycle)
+			     (("C-" 7 0 -4) function
+			      org-backward-heading-same-level)
+			     (("C-" 7 0 -2) function
+			      org-previous-visible-heading)
+			     (("C-" 7 0 -1) function org-do-demote)
+			     (("C-" 7 0 1) function org-do-demote)
+			     (("C-" 7 0 2) function
+			      org-next-visible-heading)
+			     (("C-" 7 0 4) function
+			      org-forward-heading-same-level)
+			     (("C-" 7 1 -3) function org-store-link)
+			     (("C-" 7 1 3) function org-insert-link)
+			     (("M-" 4 -1 -5) function
+			      org-roam-buffer-dedicated-p)
+			     (("M-" 4 -1 -3) function
+			      org-footnote-action)
+			     (("M-" 4 -1 -2) function
+			      org-insert-drawer)
+			     (("M-" 4 -1 2) function org-insert-item)
+			     (("M-" 4 -1 5) function
+			      org-roam-buffer-toggle)
+			     (("M-" 4 0 -3) function
+			      daselt-org-insert-superheading)
+			     (("M-" 4 0 -2) function
+			      org-insert-heading)
+			     (("M-" 4 0 2) function
+			      org-insert-heading-after-current)
+			     (("M-" 4 0 3) function
+			      org-insert-subheading)
+			     (("M-" 4 0 5) function org-goto)
+			     (("M-" 4 1 -3) function
+			      org-insert-comment)
+			     (("M-" 4 1 -2) function
+			      org-insert-heading-respect-content)
+			     (("M-" 4 1 2) function
+			      org-toggle-inline-images)
+			     (("M-" 7 -8 -2) function
+			      org-fold-hide-subtree)
+			     (("M-" 7 -8 1) function
+			      org-fold-show-subtree)
+			     (("M-" 7 0 -3) function
+			      org-beginning-of-item)
+			     (("M-" 7 0 -2) function
+			      org-fold-hide-entry)
+			     (("M-" 7 0 -1) function
+			      org-fold-hide-sublevels)
+			     (("M-" 7 0 1) function org-fold-show-all)
+			     (("M-" 7 0 2) function
+			      org-fold-show-entry)
+			     (("M-" 7 0 3) function org-end-of-item)
+			     (("M-" 7 0 4) function
+			      org-fold-show-children)
+			     (("M-C-" 4 -1 -3) function
+			      daselt-org-convert-quote)
+			     (("M-C-" 4 -1 3) function
+			      org-insert-todo-heading-respect-content)
+			     (("M-C-" 4 0 -3) function
+			      daselt-org-insert-todo-superheading)
+			     (("M-C-" 4 0 -2) function
+			      org-insert-todo-heading)
+			     (("M-C-" 4 0 2) function
+			      daselt-org-insert-todo-heading-after-current)
+			     (("M-C-" 4 0 3) function
+			      org-insert-todo-subheading)
+			     (("s-" 7 0 -1) function
+			      org-promote-subtree)
+			     (("s-" 7 0 1) function org-demote-subtree)
+			     (("s-C-" 4 0 -2) function
+			      org-outdent-item-tree)
+			     (("s-C-" 4 0 -1) function
+			      org-move-item-up)
+			     (("s-C-" 4 0 1) function
+			      org-move-item-down)
+			     (("s-C-" 4 0 2) function
+			      org-indent-item-tree)
+			     (("s-C-" 7 0 -3) function
+			      org-beginning-of-item-list)
+			     (("s-C-" 7 0 3) function
+			      org-end-of-item-list))
+			    :source-file
+			    "/home/alex/proj/d-ext/d-emacs-eieio/mode-configs/org/org.dbl")
+
+;;; org.deio ends here

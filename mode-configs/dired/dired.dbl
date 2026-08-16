@@ -3,7 +3,7 @@
 ;;;;; Coordinates
 ;;;;;;; 0
 ;;;;;;;; 0-2
- ((0 2 0) . #'hydra-dired-quick-sort/body)
+ ((0 2 0) . #'dired-quick-sort-transient)
 
 ;;;;;;; 1
 ;;;;;;;; 1--1
