@@ -608,13 +608,22 @@ resetting the keyboard layout as well."
         ;; `daselt-mode' without translated keys is borderline unusable.
         (setq daselt-bind-translate-keys t)
 
+        ;; Add all files in pkg-configs to the load-path; the
+        ;; configuration files require each other through it.
+        (let ((default-directory daselt-mode-pkg-configs-directory))
+          (normal-top-level-add-to-load-path '("."))
+          (normal-top-level-add-subdirs-to-load-path))
+
         (let ((config (condition-case nil
                           (daselt-configuration-load)
                         (error nil))))
           (when (and config (not (oref config layout-data)))
             ;; Older configuration files lack the layout data needed
-            ;; to translate coordinates on the fast path; rebuild.
+            ;; to translate coordinates on the fast path.  The full
+            ;; generation must run first so there are layouts to
+            ;; capture; the import then rebuilds the object.
             (message "Daselt: configuration has no layout data; rebuilding")
+            (daselt-mode--full-generation)
             (setq config (daselt-configuration-import
                           daselt-mode-pkg-configs-directory)))
           (if config
@@ -650,11 +659,6 @@ resetting the keyboard layout as well."
 
             ;; *** First run: full generation and import ***
             (daselt-mode--full-generation)
-
-            ;; Add all files in pkg-configs to the load-path.
-            (let ((default-directory daselt-mode-pkg-configs-directory))
-              (normal-top-level-add-to-load-path '("."))
-              (normal-top-level-add-subdirs-to-load-path))
 
             ;; Quick-key variables: bindlist values reference them;
             ;; the layouts are defined now, so coordinates translate.
