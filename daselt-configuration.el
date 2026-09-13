@@ -188,6 +188,15 @@ HOOK) pairs."))
     :initform nil
     :documentation "The active dfk layout, a `daselt-layout'
 object.")
+   (layout-data
+    :initarg :layout-data
+    :initform nil
+    :type list
+    :documentation "Alist (SYMBOL . DATA) of the values of the
+layout symbols: every symbol of `daselt-xkb-layouts' and the
+symbol named by `daselt-dfk-layout'.  Restoring these lets the
+fast start-up path translate coordinates into key strings
+without re-parsing the dxkb file.")
    (outside-mods
     :initarg :outside-mods
     :initform nil
@@ -255,10 +264,11 @@ directory walk and the cache system."))
 
 (defun daselt-configuration-save (config)
   "Save CONFIG to its file atomically and validated.
-Write to a temporary file first with the persistent-object
-machinery (which also reconstructs nested objects on load), read
-the file back to prove it loads, and rename into place; an
-unreadable file never replaces the old one.  Return CONFIG."
+Write to a temporary file first with a coding cookie and the
+persistent-object machinery (which also reconstructs nested
+objects on load), read the file back to prove it loads, and
+rename into place; an unreadable file never replaces the old
+one.  Return CONFIG."
   (let* ((file (daselt-configuration--file))
          (tmp (expand-file-name
                (concat ".daselt-configuration-" (prin1-to-string (emacs-pid)) ".tmp")
@@ -266,7 +276,16 @@ unreadable file never replaces the old one.  Return CONFIG."
     (setf (slot-value config 'file) file)
     (unwind-protect
         (progn
-          (eieio-persistent-save config tmp)
+          (let ((coding-system-for-write 'utf-8-emacs))
+            (with-temp-file tmp
+              ;; The coding cookie makes `read' decode the accented
+              ;; key names of the layout data correctly on every
+              ;; machine; without it the file may be read as raw
+              ;; bytes and all bindings with non-ASCII keys break.
+              (insert ";;; daselt configuration  -*- coding: utf-8-emacs; -*-\n")
+              ;; `object-write' writes to `standard-output'.
+              (let ((standard-output (current-buffer)))
+                (object-write config))))
           (unless (daselt-configuration--file-readable-p tmp)
             (error "Configuration file %s did not read back correctly" tmp))
           (rename-file tmp file t)
@@ -288,7 +307,10 @@ Signal an error when the file is missing or unreadable."
   (let ((file (daselt-configuration--file)))
     (unless (file-exists-p file)
       (error "No Daselt configuration at %s; run daselt-configuration-import" file))
-    (eieio-persistent-read file 'daselt-configuration t)))
+    ;; Force the coding the file was written with; see
+    ;; `daselt-configuration-save'.
+    (let ((coding-system-for-read 'utf-8-emacs))
+      (eieio-persistent-read file 'daselt-configuration t))))
 
 ;;;; Finding and updating
 
@@ -392,7 +414,9 @@ REL is FILENAME relative to `daselt-emacs-dir'."
       (push rel (slot-value package 'lisp-files))))))
 
 (defun daselt-configuration--import-directory (config dir)
-  "Import the package subdirectories of DIR into CONFIG."
+  "Import the package subdirectories of DIR into CONFIG.
+Recurse into nested directories, so nested packages (like
+`avy/avy-act') are found, like the old directory walk."
   (dolist (subdir (directory-files dir t "\\`[^.]"))
     (when (file-directory-p subdir)
       (let* ((name (intern (file-name-nondirectory (directory-file-name subdir))))
@@ -419,7 +443,9 @@ REL is FILENAME relative to `daselt-emacs-dir'."
           ;; Daselt's own configuration must always be enabled; the
           ;; old machinery forced this with `(setopt daselt-daselt-mode t)'.
           (when (eq name 'daselt-mode)
-            (setf (slot-value package 'enabled) t)))))))
+            (setf (slot-value package 'enabled) t)))
+        ;; Nested package directories.
+        (daselt-configuration--import-directory config subdir)))))
 
 (defun daselt-configuration-import (&optional pkg-configs-dir)
   "Build a `daselt-configuration' from PKG-CONFIGS-DIR.
@@ -456,7 +482,20 @@ available.  Return, and save, the configuration."
              (translate-keys daselt-bind-translate-keys)))
     (cl-destructuring-bind (slot var) slot-var
       (when (and (boundp var) (symbol-value var))
-        (setf (slot-value config slot) (symbol-value var))))))
+        (setf (slot-value config slot) (symbol-value var)))))
+  ;; The values of the layout symbols: without them a fresh session
+  ;; cannot translate coordinates into key strings on the fast path.
+  (let ((data nil))
+    (dolist (sym (and (boundp 'daselt-xkb-layouts) daselt-xkb-layouts))
+      (when (and sym (boundp sym))
+        (push (cons sym (symbol-value sym)) data)))
+    (when (and (boundp 'daselt-dfk-layout)
+               daselt-dfk-layout
+               (symbolp daselt-dfk-layout)
+               (boundp daselt-dfk-layout))
+      (cl-pushnew (cons daselt-dfk-layout (symbol-value daselt-dfk-layout))
+                  data :test #'equal))
+    (setf (slot-value config 'layout-data) data)))
 
 (defun daselt-configuration--restore-layout-data (config)
   "Restore the runtime layout state from CONFIG's layout slots."
@@ -472,7 +511,9 @@ available.  Return, and save, the configuration."
     (cl-destructuring-bind (slot var) slot-var
       (let ((val (slot-value config slot)))
         (when val
-          (set (intern (format "%s" var)) val))))))
+          (set (intern (format "%s" var)) val)))))
+  (dolist (pair (oref config layout-data))
+    (set (car pair) (cdr pair))))
 
 ;;;; Exporting back to files
 
@@ -636,25 +677,38 @@ Return CONFIG."
     config))
 
 (defun daselt-configuration-eval-code (config)
-  "Make the compiled code of CONFIG effective.
-Byte-compiled and source forms are evaluated; native compilation
-units are loaded.  A form that signals an error only produces a
-warning, like the old machinery's per-file error handling.  Return
-the number of files made effective."
+  "Make the compiled code of CONFIG effective, deferred per package.
+The code of packages whose feature is already loaded is evaluated
+immediately; everything else is registered through
+`daselt-bind--register-after-load' and evaluated when the package
+loads, like the old `.del' loading.  A form that signals an error
+only produces a warning.  Return the number of code files
+registered."
   (let ((count 0))
-    (pcase-dolist (`(,rel . ,info) (oref config code))
-      (pcase (cdr (assq 'type info))
-        ((or 'byte 'source)
-         (dolist (form (cdr (assq 'forms info)))
-           (condition-case err
-               (eval form)
-             (error (warn "Daselt: skipping a form of %s: %s"
-                          rel (error-message-string err)))))
-         (cl-incf count))
-        ('native
-         (load (cdr (assq 'eln info)) nil t)
-         (cl-incf count))
-        (_ (warn "Unknown code entry type for %s" rel))))
+    (dolist (package (oref config packages))
+      (let ((entries (cl-remove-if-not
+                      (lambda (e) (member (car e) (oref package lisp-files)))
+                      (oref config code))))
+        (when entries
+          (cl-incf count (length entries))
+          (let ((pkg-name (oref package name)))
+            (daselt-bind--register-after-load
+             pkg-name
+             (lambda ()
+               (dolist (e entries)
+                 (pcase (cdr (assq 'type (cdr e)))
+                   ((or 'byte 'source)
+                    (dolist (form (cdr (assq 'forms (cdr e))))
+                      (condition-case err
+                          (eval form)
+                        (error (warn "Daselt: skipping a form of %s: %s"
+                                     (car e) (error-message-string err))))))
+                   ('native
+                    (condition-case err
+                        (load (cdr (assq 'eln (cdr e))) nil t)
+                      (error (warn "Daselt: cannot load native code of %s: %s"
+                                   (car e) (error-message-string err)))))
+                   (_ (warn "Unknown code entry type for %s" (car e)))))))))))
     count))
 
 ;;;; Applying the configuration
@@ -823,18 +877,15 @@ Like the old machinery, which wrapped per-file application so one
 bad entry cannot abort the whole startup."
   (condition-case err
       (funcall fun)
-    (error (warn "Daselt: skipping an entry of `%s': %s"
-                 (oref package name) (error-message-string err)))))
+    (error (warn "Daselt: skipping an entry of `%s'%s: %s"
+                 (oref package name)
+                 (if (oref entry source-file)
+                     (format " (%s)" (oref entry source-file))
+                   "")
+                 (error-message-string err)))))
 
 (defun daselt-configuration-apply-package (package)
   "Apply the whole configuration of PACKAGE."
-  ;; Bindlist values may be conditional on the old `daselt-<pkg>'
-  ;; variables; bind them from the package's `enabled' slot so the
-  ;; conditions keep working.
-  (let ((customvar (intern (format "daselt-%s" (oref package name)))))
-    (unless (boundp customvar)
-      (set customvar (oref package enabled)))
-    (set customvar (oref package enabled)))
   (when (oref package enabled)
     (dolist (entry (oref package bindlists))
       (daselt-configuration--apply-entry-safe
@@ -868,9 +919,20 @@ bad entry cannot abort the whole startup."
        (lambda ()
          (daselt-configuration-apply-hooklist-entry package entry))))))
 
+(defun daselt-configuration--bind-package-variables (config)
+  "Bind the old `daselt-<pkg>' variables from the `enabled' slots.
+Bindlist values and embedded code may be conditional on these
+variables (they were the generated customization options of the
+old directory machinery), so they must all be bound before any
+code is evaluated or entry is applied."
+  (dolist (package (oref config packages))
+    (set (intern (format "daselt-%s" (oref package name)))
+         (oref package enabled))))
+
 (defun daselt-configuration-apply (config)
   "Apply CONFIG: layout data, compiled code and all package entries."
   (daselt-configuration--restore-layout-data config)
+  (daselt-configuration--bind-package-variables config)
   (let ((count (daselt-configuration-eval-code config)))
     (when daselt-configuration-verbose
       (message "Daselt: made %d compiled code files effective" count)))

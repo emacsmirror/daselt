@@ -118,6 +118,16 @@ selection mechanisms."
   :type 'boolean
   :group 'daselt-mode)
 
+(defcustom daselt-mode-keep-read-buffers
+  nil
+  "If t, keep the buffers of configuration files that are read.
+Speeds up reading many files at the cost of buffer clutter.
+This replaces `daselt-dirs-keep-read-buffers' of the old
+directory machinery, which some configuration files still
+reference."
+  :type 'boolean
+  :group 'daselt-mode)
+
 (defcustom daselt-mode-show-tutorial
   t
   "Show the Daselt tutorial when `daselt-mode' is started.
@@ -601,6 +611,12 @@ resetting the keyboard layout as well."
         (let ((config (condition-case nil
                           (daselt-configuration-load)
                         (error nil))))
+          (when (and config (not (oref config layout-data)))
+            ;; Older configuration files lack the layout data needed
+            ;; to translate coordinates on the fast path; rebuild.
+            (message "Daselt: configuration has no layout data; rebuilding")
+            (setq config (daselt-configuration-import
+                          daselt-mode-pkg-configs-directory)))
           (if config
               ;; *** Fast path: apply the configuration object ***
               (progn
@@ -610,6 +626,15 @@ resetting the keyboard layout as well."
                   (message "Daselt: compiled code out of date on this computer; re-importing")
                   (daselt-configuration-import-compiled-code config)
                   (daselt-configuration-save config))
+
+                ;; Restore the layout data first: the quick-key
+                ;; variables and the bindlist entries translate
+                ;; coordinates through it.
+                (daselt-configuration--restore-layout-data config)
+
+                ;; Quick-key variables before the entries: bindlist
+                ;; values reference them.
+                (daselt-mode--generate-quick-key-variables)
 
                 ;; Apply layout data, compiled code and the package
                 ;; entries.
@@ -631,6 +656,10 @@ resetting the keyboard layout as well."
               (normal-top-level-add-to-load-path '("."))
               (normal-top-level-add-subdirs-to-load-path))
 
+            ;; Quick-key variables: bindlist values reference them;
+            ;; the layouts are defined now, so coordinates translate.
+            (daselt-mode--generate-quick-key-variables)
+
             ;; Build the configuration object from the pkg-configs
             ;; directory; this also compiles the `.el' files and saves
             ;; the object.
@@ -640,9 +669,6 @@ resetting the keyboard layout as well."
             ;; Apply it (registers the deferred evaluations, makes the
             ;; compiled code effective).
             (daselt-configuration-apply config)))
-
-        ;; Quick-key variables.
-        (daselt-mode--generate-quick-key-variables)
 
         ;; Add to emulation
         (if daselt-mode-put-daselt-mode-map-into-emulation

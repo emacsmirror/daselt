@@ -182,9 +182,14 @@ FILES is a list of (REL-PATH . CONTENTS).  Return the directory."
           (should (= (length (oref config code)) 1))
           ;; And current on this computer.
           (should (daselt-configuration-code-current-p config))
-          ;; Evaluating it defines the function.
+          ;; The package's feature is not loaded yet: the code is
+          ;; registered for deferred evaluation...
           (should-not (fboundp 'daselt-config-test--fn))
           (daselt-configuration-eval-code config)
+          (should (assq 'somepkg after-load-alist))
+          ;; ...and evaluating it after the feature loads defines
+          ;; the function.
+          (provide 'somepkg)
           (should (fboundp 'daselt-config-test--fn))
           (should (= (daselt-config-test--fn) 42))
           ;; Changing the source makes the code stale.
@@ -201,6 +206,7 @@ FILES is a list of (REL-PATH . CONTENTS).  Return the directory."
                 "99.0")
           (should-not (daselt-configuration-code-current-p config)))
       (fmakunbound 'daselt-config-test--fn)
+      (setq features (delq 'somepkg features))
       (delete-directory dir t))))
 
 ;;;; Edit buffers

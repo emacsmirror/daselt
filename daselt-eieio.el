@@ -395,14 +395,17 @@ provenance tracking."
 ;; daselt-dfk-datum").  Restore the combined meaning here, after
 ;; all classes, so both load orders agree.
 
-(defun daselt-coords-p (obj)
-  "Return non-nil if OBJ is a `daselt-coords' object or a coordinate list.
+;; The compiler counts the defclass-generated predicate as the
+;; first definition; the redefinition here is the point, so use
+;; `fset' to avoid the redefinition warning.
+(fset 'daselt-coords-p
+      (lambda (obj)
+        "Return non-nil if OBJ is a `daselt-coords' object or a coordinate list.
 A coordinate list is a proper list of numbers."
-  (declare (side-effect-free t))
-  (or (and (eieio-object-p obj)
-           (object-of-class-p obj 'daselt-coords))
-      (and (proper-list-p obj)
-           (daselt-base-forall-p obj #'numberp))))
+        (or (and (eieio-object-p obj)
+                 (object-of-class-p obj 'daselt-coords))
+            (and (proper-list-p obj)
+                 (daselt-base-forall-p obj #'numberp)))))
 
 
 ;;;; Object file readers, writers, and dispatch helpers

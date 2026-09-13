@@ -129,12 +129,13 @@ unloaded package such configs are applied immediately rather than deferred."
 
 ;;;; Compiled package code in the configuration object
 
-(ert-deftest daselt-eval-embedded-code-effective-immediately ()
-  "The compiled code imported into the configuration applies at once.
+(ert-deftest daselt-eval-embedded-code-effective-when-loaded ()
+  "The compiled code of a loaded package applies at once.
 The `.el' files of `mode-configs' are compiled and embedded by
 `daselt-configuration-import-compiled-code'; applying the
-configuration evaluates them immediately, like abv loads its
-collection."
+configuration evaluates the code of every package whose feature
+is loaded immediately, and defers the rest until its feature
+loads."
   (let* ((pkg (intern (format "daselt-eval-code-%d"
                               (cl-incf daselt-eval-test--n))))
          (marker (intern (format "daselt-eval-code-%d-ran"
@@ -143,6 +144,8 @@ collection."
          (config (daselt-configuration)))
     (set marker nil)
     (daselt-configuration-update-package config package)
+    (push (format "mode-configs/%s/%s.el" pkg pkg)
+          (slot-value package 'lisp-files))
     (setf (slot-value config 'code)
           `((,(format "mode-configs/%s/%s.el" pkg pkg)
              . ((type . byte)
@@ -150,9 +153,15 @@ collection."
     (unwind-protect
         (progn
           (should-not (symbol-value marker))
+          ;; Deferrred while the package's feature is unloaded...
           (should (= (daselt-configuration-eval-code config) 1))
+          (should-not (symbol-value marker))
+          (should (assq pkg after-load-alist))
+          ;; ...and evaluated once the feature is provided.
+          (provide pkg)
           (should (symbol-value marker)))
-      (when (boundp marker) (makunbound marker)))))
+      (when (boundp marker) (makunbound marker))
+      (setq features (delq pkg features)))))
 
 (ert-deftest daselt-eval-log-records-deferred-form ()
   "When `daselt-bind-eval-log' is set, deferred forms are recorded in it.

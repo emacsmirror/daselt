@@ -81,10 +81,10 @@ in this directory that contain `customs' in their name."
                                     (set cust (list bindkbd))))))
                        body))
              ))))
-         . (lambda (idx flist)
-             (let ((filepath (nth idx flist)))
-               (and (string-match-p "dbl" filepath)
-                    (string-match-p "customs" (file-name-base filepath)))))))))
+         (lambda (idx flist)
+           (let ((filepath (nth idx flist)))
+             (and (string-match-p "dbl" filepath)
+                  (string-match-p "customs" (file-name-base filepath)))))))))
 
 (defun daselt-icicles--reset-key-customs-from-backups ()
   "Reset icicles customs for keys to their backed-up values."

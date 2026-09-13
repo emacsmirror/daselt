@@ -20,4 +20,4 @@
 ;; they are compiled by daselt-configuration-import in the user
 ;; Emacs, not by Eldev.
 (setf eldev-main-fileset
-      `(:and ,eldev-main-fileset (:not "./mode-configs/**") (:not "./tmp/**")))
+      `(:and ,eldev-main-fileset (:not "./mode-configs/**") (:not "./tmp/**") (:not "./daselt-configuration-data.el")))
