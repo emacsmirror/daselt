@@ -200,7 +200,7 @@ morph sequence candidate variants."
                     variants))))
         (error
          "Morph-sequence collision in %s, use\n
-`abv-edit-morph-sequence-collisions' or similar"
+`ei-edit-morph-sequence-collisions' or similar"
          (or (ignore-errors (oref table name)) table)))))
                       )
 

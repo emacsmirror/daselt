@@ -57,7 +57,7 @@ NAME to NAME-TABLE with the generated key and return the key."
     (unless free-key
       (user-error "No free coordinate key available in `%s'"
                   (or (oref name-table name) name-table)))
-    (abv-add-with name-table free-key name)
+    (ei-add-with name-table free-key name)
     (abv-table-set-reversion-cache name-table)
     free-key))
 
@@ -101,7 +101,7 @@ NAME-TABLE. Use the layout's `standard-placevals' to enumerate available
 single-character keys; when all are taken, try two-character combinations. Add
 NAME to NAME-TABLE with the generated key and return the key."
                                           (let ((free-key (daselt-abv--generate-free-key layout name-table)))
-    (abv-add-with name-table free-key name)
+    (ei-add-with name-table free-key name)
     (abv-table-set-reversion-cache name-table)
     free-key))
 
@@ -111,7 +111,7 @@ NAME to NAME-TABLE with the generated key and return the key."
 
 Generate a coordinate key for MACRO-STRING and add to TABLE."
   (let ((free-key (daselt-abv--generate-free-key layout table)))
-    (abv-add-with table free-key macro-string)
+    (ei-add-with table free-key macro-string)
     (abv-table-set-reversion-cache table)
     free-key))
 
@@ -121,7 +121,7 @@ Generate a coordinate key for MACRO-STRING and add to TABLE."
 
 Generate a coordinate key for FORMULA-STRING and add to TABLE."
   (let ((free-key (daselt-abv--generate-free-key layout table)))
-    (abv-add-with table free-key formula-string)
+    (ei-add-with table free-key formula-string)
     (abv-table-set-reversion-cache table)
     free-key))
 

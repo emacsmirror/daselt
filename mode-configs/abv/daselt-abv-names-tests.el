@@ -35,13 +35,13 @@
 ;;;; Test stubs for missing abv primitives
 
 ;; The original `daselt-abv--generate-free-key' references
-;; `abv-name-table--taken-keys', and `abv-add-with' on `abv-table'
-;; delegates to an "obarray-generic" `abv-add-with' that isn't
+;; `abv-name-table--taken-keys', and `ei-add-with' on `abv-table'
+;; delegates to an "obarray-generic" `ei-add-with' that isn't
 ;; actually defined in the current abv codebase.  We provide working
 ;; definitions of both here so the Daselt name/macro/formula methods
 ;; can be exercised end-to-end.
 
-(cl-defmethod abv-add-with ((array obarray) name value &key _history-list &allow-other-keys)
+(cl-defmethod ei-add-with ((array obarray) name value &key _history-list &allow-other-keys)
   "Add NAME to ARRAY (an obarray) with VALUE as its expansion."
   (let ((sym (intern name array)))
     (set sym value))
@@ -77,7 +77,7 @@
                                      (cdr pv)))
                               (cl-subseq (oref layout standard-placevals) 0 5)))))
     (dolist (c chars)
-      (abv-add-with tbl c "occupied"))
+      (ei-add-with tbl c "occupied"))
     (let ((key (daselt-abv--generate-free-key layout tbl)))
       (should (stringp key))
       ;; The returned key must not collide with any reserved key.
@@ -95,7 +95,7 @@
 
 ;;;; abv--add-name
 
-(ert-deftest daselt-abv-add-name-smoke ()
+(ert-deftest daselt-ei-add-name-smoke ()
   "`abv--add-name' returns a string key for the name."
   (let* ((layout daselt-abv--default-layout)
          (tbl (daselt-abv-names-tests--fresh-name-table)))
@@ -108,7 +108,7 @@
 
 ;;;; abv--add-macro
 
-(ert-deftest daselt-abv-add-macro-smoke ()
+(ert-deftest daselt-ei-add-macro-smoke ()
   "`abv--add-macro' returns a string key for the macro."
   (let* ((layout daselt-abv--default-layout)
          (tbl (daselt-abv-names-tests--fresh-name-table)))
@@ -120,7 +120,7 @@
 
 ;;;; abv--add-formula
 
-(ert-deftest daselt-abv-add-formula-smoke ()
+(ert-deftest daselt-ei-add-formula-smoke ()
   "`abv--add-formula' returns a string key for the formula."
   (let* ((layout daselt-abv--default-layout)
          (tbl (daselt-abv-names-tests--fresh-name-table)))
@@ -132,7 +132,7 @@
 
 ;;;; Old method still works
 
-(ert-deftest daselt-abv-add-name-old-smoke ()
+(ert-deftest daselt-ei-add-name-old-smoke ()
   "`abv--add-name--old' returns a string key for the name."
   (let* ((layout daselt-abv--default-layout)
          (tbl (daselt-abv-names-tests--fresh-name-table)))
