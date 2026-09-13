@@ -21,6 +21,15 @@
 (require 'daselt-coords)
 (require 'daselt-base)
 
+;; Declare these as special so that `let'-bindings in the tests below
+;; are dynamic even in the byte-compiled test file (the compiler does
+;; not load the defining libraries, so without these declarations the
+;; bindings would be lexical and invisible to the code under test).
+(defvar daselt-xkb-layout)
+(defvar daselt-bind-translate-C-1-1--2-C-g)
+(defvar daselt-bind-replace-binding-strings-alist)
+(defvar daselt-bind-eval-log)
+
 ;;;; State management helpers
 
 (defvar daselt-eval-test--n 0
@@ -47,16 +56,21 @@ The temp library file is removed afterwards; FEATURE ends up provided and any
       (delete-directory dir t))))
 
 (defmacro daselt-eval-test--preserving-state (&rest body)
-  "Run BODY, then restore `after-load-alist', `features' and `load-path'."
+  "Run BODY, then restore `after-load-alist', `features' and `load-path'.
+Also restore Daselt's deferred-eval bookkeeping."
   (declare (indent 0) (debug t))
   `(let ((--ael after-load-alist)
          (--feats features)
-         (--lp load-path))
+         (--lp load-path)
+         (--reg daselt-bind--deferred-registry)
+         (--gen daselt-bind--eval-generation))
      (unwind-protect
          (progn ,@body)
        (setq after-load-alist --ael
              features --feats
-             load-path --lp))))
+             load-path --lp
+             daselt-bind--deferred-registry --reg
+             daselt-bind--eval-generation --gen))))
 
 ;;;; A minimal real layout so the bind-apply path can resolve key suffixes.
 ;; The coordinate machinery needs *some* layout to be bound; this one contains
@@ -160,6 +174,97 @@ This log is what `daselt-mode' uses to tear down untriggered forms on exit."
       (should-not (featurep feat))
       (daselt-bind-with-eval-unless-init fp (lambda () nil) feat)
       (should (alist-get feat (symbol-value log-sym))))))
+
+;;;; Teardown safety of deferred forms
+
+(ert-deftest daselt-eval-teardown-removes-only-daselt-forms ()
+  "Teardown removes Daselt's deferred forms and leaves others alone.
+A user `with-eval-after-load' form that merely mentions `daselt' in
+its body must survive `daselt-bind--remove-from-after-load-alist'
+\(the old teardown deleted every form whose disassembly contained the
+string \"daselt\")."
+  (let* ((feat (daselt-eval-test--feature))
+         (daselt-ran 0)
+         (user-ran nil)
+         (fp (expand-file-name "pkg.dbl" (make-temp-file "daselt-eval" :dir))))
+    (daselt-eval-test--preserving-state
+      (daselt-bind-with-eval-unless-init
+       fp (lambda () (cl-incf daselt-ran)) feat)
+      ;; A user form whose body mentions "daselt".
+      (with-eval-after-load feat
+        (setq user-ran 'daselt-user-config))
+      (should (assq feat after-load-alist))
+      (daselt-bind--remove-from-after-load-alist)
+      (should (= daselt-ran 0))
+      ;; Loading the feature afterwards fires the user's form but not
+      ;; Daselt's cancelled one.
+      (daselt-eval-test--load-feature feat)
+      (should (= daselt-ran 0))
+      (should (eq user-ran 'daselt-user-config)))))
+
+(ert-deftest daselt-eval-teardown-disables-leaked-forms ()
+  "A deferred form that escapes identity removal must never run.
+Lost bookkeeping is simulated by clearing the registry before
+teardown; the generation gate must still disable the leaked thunk."
+  (let* ((feat (daselt-eval-test--feature))
+         (ran 0)
+         (fp (expand-file-name "pkg.dbl" (make-temp-file "daselt-eval" :dir))))
+    (daselt-eval-test--preserving-state
+      (daselt-bind-with-eval-unless-init
+       fp (lambda () (cl-incf ran)) feat)
+      ;; Simulate lost bookkeeping: teardown can no longer find the
+      ;; entry by identity.
+      (setq daselt-bind--deferred-registry nil)
+      (daselt-bind--remove-from-after-load-alist)
+      (daselt-eval-test--load-feature feat)
+      (should (= ran 0)))))
+
+(ert-deftest daselt-eval-teardown-fresh-forms-still-run ()
+  "After teardown, newly registered deferred forms run normally.
+This pins the on/off/on toggle cycle of `daselt-mode'."
+  (let* ((feat1 (daselt-eval-test--feature))
+         (feat2 (daselt-eval-test--feature))
+         (ran1 0)
+         (ran2 0)
+         (fp1 (expand-file-name "pkg1.dbl" (make-temp-file "daselt-eval" :dir)))
+         (fp2 (expand-file-name "pkg2.dbl" (make-temp-file "daselt-eval" :dir))))
+    (daselt-eval-test--preserving-state
+      (daselt-bind-with-eval-unless-init
+       fp1 (lambda () (cl-incf ran1)) feat1)
+      (daselt-bind--remove-from-after-load-alist)
+      (daselt-bind-with-eval-unless-init
+       fp2 (lambda () (cl-incf ran2)) feat2)
+      (daselt-eval-test--load-feature feat1)
+      (should (= ran1 0))
+      (daselt-eval-test--load-feature feat2)
+      (should (= ran2 1)))))
+
+(ert-deftest daselt-eval-reset-variables-only-restores-recorded-backups ()
+  "`daselt-dirs--reset-backed-up-variables' restores recorded backups only.
+A user variable that merely matches the old `daselt-.*-backup'
+apropos pattern must not be turned into a restore source."
+  (let ((user-backup 'daselt-eval-user-backup)
+        (orig 'daselt-eval-orig)
+        (backup 'daselt-eval-daselt-orig-backup))
+    (set user-backup 42)
+    (set orig 1)
+    (set backup 99)
+    (push (cons backup orig) daselt-bind--backed-up-variables)
+    (unwind-protect
+        (progn
+          (daselt-dirs--reset-backed-up-variables)
+          ;; The recorded backup restored its original...
+          (should (= (symbol-value orig) 99))
+          (should-not (boundp backup))
+          ;; ...while the pattern-matching user variable is untouched.
+          (should (boundp user-backup))
+          (should (= (symbol-value user-backup) 42))
+          (should-not (boundp 'daselt-eval-user)))
+      (when (boundp user-backup) (makunbound user-backup))
+      (when (boundp orig) (makunbound orig))
+      (when (boundp backup) (makunbound backup))
+      (when (boundp 'daselt-eval-user) (makunbound 'daselt-eval-user))
+      (setq daselt-bind--backed-up-variables nil))))
 
 ;;;; End-to-end test through the real `.dbl' dispatch
 

@@ -136,13 +136,43 @@
          (expected (- (daselt-abv--erg-score '(1 0 1)))))
     (should (daselt-abv-tests--approx-equal (daselt-abv--ergonomic-score seq w) expected))))
 
+(ert-deftest daselt-abv-roll-same-hand-adjacent-columns ()
+  "An inward same-hand, same-row, adjacent-column pair is a roll."
+  (should (daselt-abv--roll '(1 0 1) '(1 0 2)))
+  ;; Left hand: negative columns.
+  (should (daselt-abv--roll '(1 0 -2) '(1 0 -1))))
+
+(ert-deftest daselt-abv-roll-same-hand-different-row-no-error ()
+  "Same-hand pairs with different rows return nil without erroring.
+Regression: `(nth 1 2)' instead of `(nth 1 c2)' made every
+same-hand pair signal `wrong-type-argument (listp 2)'."
+  (should-not (daselt-abv--roll '(1 -1 -5) '(2 -1 -2)))
+  (should-not (daselt-abv--roll '(1 0 -3) '(1 1 -2))))
+
+(ert-deftest daselt-abv-ergonomic-score-same-hand-pair ()
+  "Same-hand pairs score normally (no crash, roll bonus applies)."
+  (let* ((w (daselt-abv-erg-tests--make-weights))
+         (roll-seq '(((1 0 1) . "a") ((1 0 2) . "s")))
+         (score (daselt-abv--ergonomic-score roll-seq w)))
+    (should (numberp score))))
+
+(ert-deftest daselt-abv-availability-score-without-default-layout ()
+  "A nil `daselt-abv--default-layout' must not crash the score.
+Regression: the global is only set after the dfk import; scoring
+new roots in a bare environment signaled `slot-value (nil
+layer-pairs)'."
+  (let ((daselt-abv--default-layout nil)
+        (layout (make-instance 'daselt-abv-layout))
+        (table (make-hash-table :test 'equal)))
+    (let ((score (daselt-abv--availability-score
+                  layout '(((1 -1 -5) . "p") ((2 -1 -2) . "Q")) table)))
+      (should (numberp score)))))
+
 (ert-deftest daselt-abv-ergonomic-score-cross-hand-bonus ()
   "Cross-hand pairs get the alternation bonus.
 
-We avoid same-hand coords because `daselt-abv--roll' contains a
-pre-existing typo (`(nth 1 2)' instead of `(nth 1 c2)') that errors
-out whenever both coords share a hand.  Here both sequences use
-opposite-hand coords, but one alternates and the other doesn't."
+Both sequences use opposite-hand coords, but one alternates and the
+other doesn't."
   (let* ((w (daselt-abv-erg-tests--make-weights))
          ;; Both pairs are cross-hand; the second pair has higher column
          ;; penalties which the alternation bonus offsets.

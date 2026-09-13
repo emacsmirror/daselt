@@ -2108,7 +2108,7 @@ This function handles both single-word and multi-word morph sequences."
 (cl-defun daselt-abv--distill-helper (table layout &key status-symbol re-distill
                                             beginning-only directed-only rseqs
                                             (initial-level t) no-cache-refresh reset)
-  "Helper for `abv-distill' to run in a thread.
+    "Helper for `abv-distill' to run in a thread.
 
 This function encapsulates the core logic of the Daselt-specific distillation
 algorithm. It processes all sequences in TABLE, generating distillates based on
@@ -2118,23 +2118,23 @@ RE-DISTILL, if non-nil, forces re-computation. STATUS-SYMBOL is an optional
 progress tracker used by `abv-run-in-background'.
 
 If RESET, reset the given RSEQS but don't clear out the previous distillate."
-  (if initial-level (message "Starting Daselt distillation for table %s..." (oref table name)))
+    (if initial-level (message "Starting Daselt distillation for table %s..." (oref table name)))
 
-  (when (or re-distill (and reset (not rseqs)))
+    (when (or re-distill (and reset (not rseqs)))
     (oset table distillate (make-hash-table :test 'equal))
     (setq daselt-abv-undistilled nil))
 
-  (let* ((stats (abv-language-read-statistics table layout))
+    (let* ((stats (abv-language-read-statistics table layout))
          (lang (oref table language))
          (script (oref lang script))
          (word-separator-regexp (abv-rx-to-string lang (abv-script-combined-separator-rx script '(ms))))
          (caches (if (and initial-level (not no-cache-refresh))
-                     (abv-language-table-set-distillation-caches table layout :statistics stats :rseqs rseqs :re-distill re-distill :reset reset)
-                   (oref table caches)))
+                             (abv-language-table-set-distillation-caches table layout :statistics stats :rseqs rseqs :re-distill re-distill :reset reset)
+                       (oref table caches)))
          (new-rich (if (or (not rseqs)
                            (and initial-level (not no-cache-refresh)))
-                       (oref caches new-rich-morph-sequence-cache)
-                     rseqs))
+                               (oref caches new-rich-morph-sequence-cache)
+                         rseqs))
          (overall-count (length new-rich))
          (current-count 0)
          distillate
@@ -2176,9 +2176,9 @@ If RESET, reset the given RSEQS but don't clear out the previous distillate."
                        table layout caches seq already-distillate lang)))
 
               (if skip-distillation
-                  (progn
-                    (push rseq daselt-abv-undistilled)
-                    (setq undistilled? t))
+                          (progn
+                        (push rseq daselt-abv-undistilled)
+                        (setq undistilled? t))
 
                 (setq final-candidate (daselt-abv--find-distillate-candidate
                                        rseq table layout lang word-separator-regexp
@@ -2186,7 +2186,7 @@ If RESET, reset the given RSEQS but don't clear out the previous distillate."
 
                 ;; 3. Get positions and register the distillate.
                 (if final-candidate
-                    (let ((positions (sort (mapcar #'cdr final-candidate))))
+                            (let ((positions (sort (mapcar #'cdr final-candidate))))
                       (abv-language-table-register-distillate
                        table (abv-rich-morph-sequence-morph-sequence rseq) positions layout rep? sym))
                   (push rseq daselt-abv-undistilled)
@@ -2204,15 +2204,16 @@ If RESET, reset the given RSEQS but don't clear out the previous distillate."
 
       (ignore (oset caches new-rich-morph-sequence-cache (cl-delete rseq (oref caches new-rich-morph-sequence-cache))))))
 
-  (if initial-level (message "Daselt distillation complete for table %s." (oref table name)))
+    (if initial-level (message "Daselt distillation complete for table %s." (oref table name)))
 
-  (if rseqs
-      (abv-language-table-get-distillate-sequence table (car rseqs))
-    table))
+    (if rseqs
+              (abv-language-table-get-distillate-sequence table (car rseqs))
+        table))
+
 
 (cl-defmethod abv-distill ((table abv-language-table) (layout daselt-abv-layout)
                            &key (sync t) re-distill (beginning-only t) (directed-only t) rseqs (initial-level t) no-cache-refresh reset)
-  "Daselt-specific distillation algorithm using multi-word variation.
+      "Daselt-specific distillation algorithm using multi-word variation.
 
 This method implements the oplax distillation strategy. It processes all
 sequences in a stable, length-sorted order.
@@ -2226,23 +2227,23 @@ Representable sequences must yield unique distillate strings, while
 non-representable ones do not, though uniqueness is still preferred.
 
 When SYNC is nil, this operation runs in the background."
-  (if sync
-      (daselt-abv--distill-helper table layout :rseqs rseqs :re-distill re-distill :beginning-only beginning-only :directed-only directed-only :initial-level initial-level :no-cache-refresh no-cache-refresh :reset reset)
-    (let* ((lang (oref table language))
+      (if sync
+              (daselt-abv--distill-helper table layout :rseqs rseqs :re-distill re-distill :beginning-only beginning-only :directed-only directed-only :initial-level initial-level :no-cache-refresh no-cache-refresh :reset reset)
+        (let* ((lang (oref table language))
            (lname (and lang (oref lang name)))
            (status-symbol (intern (format "abv-progress-distill-%s-%s-%s"
                                           (oref table name)
                                           (oref layout name)
                                           lname))))
       (eval `(progn
-               (defvar ,status-symbol nil
-                 ,(format "Progress status for distilling table %s with layout %s for language %s."
+                   (defvar ,status-symbol nil
+                     ,(format "Progress status for distilling table %s with layout %s for language %s."
                           (oref table name)
                           (oref layout name)
                           lname))
-               (abv-run-in-background
-                   ,status-symbol
-                 (daselt-abv--distill-helper ,table ,layout :status-symbol ,status-symbol :beginning-only ,beginning-only :directed-only ,directed-only :reset ,reset)))))))
+                   (abv-run-in-background
+                           ,status-symbol
+                     (daselt-abv--distill-helper ,table ,layout :status-symbol ,status-symbol :beginning-only ,beginning-only :directed-only ,directed-only :reset ,reset)))))))
 
 (defun my-one-hot (dim idx)
       "Return a list of length DIM with t at IDX and nil elsewhere."

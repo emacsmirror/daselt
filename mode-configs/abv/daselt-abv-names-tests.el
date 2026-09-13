@@ -47,15 +47,6 @@
     (set sym value))
   name)
 
-(defun abv-name-table--taken-keys (name-table)
-  "Return the list of interned key strings in NAME-TABLE's obarray."
-  (let ((oa (and (slot-boundp name-table 'obarray)
-                 (slot-value name-table 'obarray)))
-        (keys nil))
-    (when (obarrayp oa)
-      (mapatoms (lambda (sym) (push (symbol-name sym) keys)) oa))
-    keys))
-
 
 ;;;; Helpers
 

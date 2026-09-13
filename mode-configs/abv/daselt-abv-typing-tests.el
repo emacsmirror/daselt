@@ -146,5 +146,167 @@
                   :type 'user-error)))
 
 
+;;;; abv-typed-layout-morph-sequence-string with sub-languages
+
+(ert-deftest daselt-abv-sequence-string-mixed-parent-typings ()
+  "Morphs typed only in the parent graph render through it.
+Regression: with an own graph that types only some morphs of a
+sequence, the remaining morphs rendered as empty strings,
+truncating the distillate string and breaking distillation."
+  (let* ((plang (make-instance 'abv-language
+                               :name "english"
+                               :script (make-instance 'abv-script)
+                               :morphs (make-instance 'abv-morph-data)))
+         (slang (make-instance 'abv-sub-language
+                               :name "english/sub"
+                               :parent-language plang
+                               :script (oref plang script)
+                               :morphs (oref plang morphs)))
+         (pg (make-instance 'abv-typing-graph))
+         (sg (make-instance 'abv-typing-graph))
+         (layout (make-instance 'daselt-abv-layout
+                                :typing-graphs
+                                (list (cons "english" pg)
+                                      (cons "english/sub" sg)))))
+    ;; "old" is typed only in the parent graph, "new" only in the
+    ;; own graph; typings are plain strings.
+    (puthash "old" "O" (oref pg root-table))
+    (puthash "new" "N" (oref sg root-table))
+    (cl-letf (((symbol-function 'abv-language-abstraction)
+               (lambda (morph _language) (car morph))))
+      ;; The mixed sequence renders completely via per-morph
+      ;; fallback to the parent graph.
+      (should (string= "ON"
+                       (abv-typed-layout-morph-sequence-string
+                        '(("old" . root) ("new" . root)) layout slang)))
+      ;; A morph typed nowhere fails the whole sequence: nil instead
+      ;; of a silently truncated string.
+      (should (null (abv-typed-layout-morph-sequence-string
+                     '(("ghost" . root) ("new" . root)) layout slang))))))
+
+(ert-deftest daselt-abv-sequence-string-all-parent-typings ()
+  "A sequence typed entirely in the parent graph renders fully."
+  (let* ((plang (make-instance 'abv-language
+                               :name "english"
+                               :script (make-instance 'abv-script)
+                               :morphs (make-instance 'abv-morph-data)))
+         (slang (make-instance 'abv-sub-language
+                               :name "english/sub"
+                               :parent-language plang
+                               :script (oref plang script)
+                               :morphs (oref plang morphs)))
+         (pg (make-instance 'abv-typing-graph))
+         (sg (make-instance 'abv-typing-graph))
+         (layout (make-instance 'daselt-abv-layout
+                                :typing-graphs
+                                (list (cons "english" pg)
+                                      (cons "english/sub" sg)))))
+    (puthash "old" "O" (oref pg root-table))
+    (cl-letf (((symbol-function 'abv-language-abstraction)
+               (lambda (morph _language) (car morph))))
+      (should (string= "OO"
+                       (abv-typed-layout-morph-sequence-string
+                        '(("old" . root) ("old" . root)) layout slang))))))
+
+(ert-deftest daselt-abv-sequence-string-untypeable-morph-yields-nil ()
+  "A sequence with an untypeable morph fails instead of truncating.
+Regression: a morph typed in neither the own nor the parent graph
+rendered as an empty string, so partial distillate strings were
+accepted and registered as garbage abbreviations."
+  (let* ((lang (make-instance 'abv-language
+                              :name "english"
+                              :script (make-instance 'abv-script)
+                              :morphs (make-instance 'abv-morph-data)))
+         (graph (make-instance 'abv-typing-graph))
+         (layout (make-instance 'daselt-abv-layout
+                                :typing-graphs
+                                (list (cons "english" graph)))))
+    (puthash "old" "O" (oref graph root-table))
+    (cl-letf (((symbol-function 'abv-language-abstraction)
+               (lambda (morph _language) (car morph))))
+      ;; Fully typed sequence renders.
+      (should (string= "O"
+                       (abv-typed-layout-morph-sequence-string
+                        '(("old" . root)) layout lang)))
+      ;; One untypeable morph poisons the whole sequence.
+      (should (null (abv-typed-layout-morph-sequence-string
+                     '(("old" . root) ("ghost" . root)) layout lang))))))
+
+(ert-deftest daselt-abv-sequence-string-name-cell-uses-name-key ()
+  "A name cell renders as its name-table key; unresolvable names fail."
+  (let* ((lang (make-instance 'abv-language
+                              :name "english"
+                              :script (make-instance 'abv-script)
+                              :morphs (make-instance 'abv-morph-data)))
+         (graph (make-instance 'abv-typing-graph))
+         (layout (make-instance 'daselt-abv-layout
+                                :typing-graphs
+                                (list (cons "english" graph))))
+         (nt (make-instance 'abv-name-table
+                            :obarray (obarray-make) :name "test-names"))
+         (tbl (make-instance 'abv-language-table
+                             :name "t"
+                             :language lang
+                             :obarray (obarray-make)))
+         (collection (make-instance 'abv-collection
+                                    :global-name-table nt
+                                    :tables (list tbl))))
+    (when (slot-exists-p tbl 'hidden-obarray)
+      (oset tbl hidden-obarray (obarray-make)))
+    (set (intern "Eu" (oref nt obarray)) "Euler")
+    (abv-table-set-reversion-cache nt)
+    (puthash "old" "O" (oref graph root-table))
+    (let ((abv-collection-current collection))
+      ;; The name key is used like a morph typing.
+      (should (string= "OEu"
+                       (abv-typed-layout-morph-sequence-string
+                        '(("old" . root) ("Euler" . name)) layout lang)))
+      ;; A name that resolves in no name table is untypeable and
+      ;; fails the whole sequence.
+      (should (null (abv-typed-layout-morph-sequence-string
+                     '(("old" . root) ("Ghost" . name)) layout lang))))))
+
+
+(ert-deftest daselt-abv-sequence-string-threaded-twin-in-parent-graph ()
+  "A threaded morph form renders through its plain twin in the parent graph.
+Regression: morph sequences carry threaded forms (root \"fini\"
+threaded from plain \"fine\") while typing graphs are keyed by
+plain forms; without the plain-twin bridge, sublingual distillate
+strings came out empty and typing keys were skipped."
+  (let* ((morphs (make-instance 'abv-morph-data :roots '("fine")))
+         (threaded (make-instance 'abv-morph-data :roots '("fini")))
+         (plang (make-instance 'abv-language
+                               :name "english"
+                               :script (make-instance 'abv-script)
+                               :morphs morphs))
+         (slang (make-instance 'abv-sub-language
+                               :name "english/sub"
+                               :parent-language plang
+                               :script (oref plang script)
+                               :morphs (oref plang morphs)))
+         (pg (make-instance 'abv-typing-graph))
+         (sg (make-instance 'abv-typing-graph))
+         (layout (make-instance 'daselt-abv-layout
+                                :typing-graphs
+                                (list (cons "english" pg)
+                                      (cons "english/sub" sg)))))
+    (puthash "fine" "F" (oref pg root-table))
+    (cl-letf (((symbol-function 'abv-language--copy-morphs-with-threaded)
+               (lambda (&rest _) threaded))
+              ;; Abstraction finds no plain candidate for "fini";
+              ;; stub it to the concrete fallback like the real one.
+              ((symbol-function 'abv-language-abstraction)
+               (lambda (morph _language) (car morph))))
+      ;; Through the sub-language: own graph empty, parent
+      ;; graph types the plain twin.
+      (should (string= "F"
+                       (abv-typed-layout-morph-sequence-string
+                        '(("fini" . root)) layout slang)))
+      ;; Mixed with own-graph typings.
+      (puthash "te" "T" (oref sg suffix-table))
+      (should (string= "FT"
+                       (abv-typed-layout-morph-sequence-string
+                        '(("fini" . root) ("te" . suffix)) layout slang))))))
+
 (provide 'daselt-abv-typing-tests)
 ;;; daselt-abv-typing-tests.el ends here

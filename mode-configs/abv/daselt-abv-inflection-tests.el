@@ -205,13 +205,10 @@
 (ert-deftest daselt-abv-conversion-method-from-coord-verb-to-noun ()
   "`conversion-method-from-coord' decodes suffixes for verb->noun.
 
-The original implementation uses `assq' on a table whose keys are cons
-cells; `assq' compares by `eq', which never matches a freshly consed
-pair.  This is a pre-existing bug, so the function returns nil for all
-inputs.  We verify that behavior here so a future fix updates the
-test."
-  (skip-unless nil)  ; TODO: re-enable when assq is replaced with assoc/equal.
-  ;; to-type is noun -> col=2; row=0; lower=layer 1; would be "-ion".
+The original implementation used `assq' on a table whose keys are
+cons cells; `assq' compares by `eq', which never matched a freshly
+consed pair.  It now compares with `equal', so decoding works."
+  ;; to-type is noun -> col=2; row=0; lower=layer 1; is "-ion".
   (should (equal "-ion"
                  (daselt-abv--conversion-method-from-coord 'verb '(1 0 2)))))
 

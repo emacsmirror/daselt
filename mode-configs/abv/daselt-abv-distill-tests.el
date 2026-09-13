@@ -21,7 +21,8 @@
 ;;; Commentary:
 
 ;; Tests for `daselt-abv-distill': helper functions like
-;; `my-one-hot', `daselt-abv--make-search-rings', the
+;; `daselt-abv--one-hot', `daselt-abv--make-search-rings' (both
+;; defined in `daselt-abv-typing'), the
 ;; `abv-typed-layout-embellished-sequence-string' method and
 ;; `daselt-abv--exit-if-suitable'.
 
@@ -31,18 +32,19 @@
 (require 'cl-lib)
 (require 'daselt-abv-tests--setup)
 (require 'daselt-abv-distill)
+(require 'daselt-abv-typing)
 
 
-;;;; my-one-hot
+;;;; one-hot
 
 (ert-deftest daselt-abv-my-one-hot ()
-  "`my-one-hot' returns a list of DIM with t at IDX."
-  (should (equal '(t nil nil) (my-one-hot 3 0)))
-  (should (equal '(nil t nil) (my-one-hot 3 1)))
-  (should (equal '(nil nil t) (my-one-hot 3 2)))
-  (should (equal '(t) (my-one-hot 1 0)))
+  "`daselt-abv--one-hot' returns a list of DIM with t at IDX."
+  (should (equal '(t nil nil) (daselt-abv--one-hot 3 0)))
+  (should (equal '(nil t nil) (daselt-abv--one-hot 3 1)))
+  (should (equal '(nil nil t) (daselt-abv--one-hot 3 2)))
+  (should (equal '(t) (daselt-abv--one-hot 1 0)))
   ;; Out-of-range IDX -> no `t' (every element is nil).
-  (should (equal '(nil nil nil) (my-one-hot 3 5))))
+  (should (equal '(nil nil nil) (daselt-abv--one-hot 3 5))))
 
 
 ;;;; make-search-rings
@@ -87,6 +89,38 @@
                (daselt-abv--exit-if-suitable
                 nil table daselt-abv--default-layout))))))
 
+(ert-deftest daselt-abv-exit-if-suitable-accepts-name-only ()
+  "A distillate consisting solely of a name cell is suitable.
+Names are root-like: their name-table key makes the distillate
+distinctive even without a root."
+  (let* ((lang (make-instance 'abv-language
+                              :name "english"
+                              :script (make-instance 'abv-script)
+                              :morphs (make-instance 'abv-morph-data)))
+         (graph (make-instance 'abv-typing-graph))
+         (layout (make-instance 'daselt-abv-layout
+                                :typing-graphs
+                                (list (cons "english" graph))))
+         (table (make-instance 'abv-language-table
+                               :name "t"
+                               :language lang
+                               :obarray (obarray-make)))
+         (nt (make-instance 'abv-name-table
+                            :obarray (obarray-make) :name "test-names"))
+         (collection (make-instance 'abv-collection
+                                    :global-name-table nt
+                                    :tables (list table))))
+    (when (slot-exists-p table 'hidden-obarray)
+      (oset table hidden-obarray (obarray-make)))
+    (set (intern "Eu" (oref nt obarray)) "Euler")
+    (abv-table-set-reversion-cache nt)
+    (let ((abv-collection-current collection))
+      (should (equal
+               (catch 'found-distillate
+                 (daselt-abv--exit-if-suitable
+                  (list (cons '("Euler" . name) 0)) table layout))
+               (list (cons '("Euler" . name) 0)))))))
+
 
 ;;;; abv-distill method dispatch
 
@@ -128,6 +162,29 @@ the table is populated enough to proceed)."
 (ert-deftest daselt-abv-embellished-sequence-string-fallback ()
   "The embellished-sequence-string generic is fboundp and dispatches."
   (should (fboundp 'abv-typed-layout-embellished-sequence-string)))
+
+
+;;;; Same-word distillate-collision guard
+
+(ert-deftest daselt-abv-same-word-variant-p ()
+  "Hyphenated and un-separated spellings of one compound match.
+This is the predicate guarding both
+`daselt-abv--handle-distillate-collision' call sites: a reverse
+distillate-cache hit only prompts when it belongs to a different
+word."
+  (let ((hyphenated '((("su[bcfgprs]") . prefix) ("-" . morph-separator)
+                      (("sheaf") . root)))
+        (glued '((("su[bcfgprs]") . prefix) (("sheaf") . root))))
+    (should (daselt-abv--same-word-variant-p hyphenated glued))
+    (should (daselt-abv--same-word-variant-p glued hyphenated))
+    (should (daselt-abv--same-word-variant-p glued glued))
+    ;; A different word never matches, separators or not.
+    (should-not (daselt-abv--same-word-variant-p
+                 glued '((("su[bcfgprs]") . prefix) (("sheafify") . root))))
+    ;; Word separators are NOT dropped: another word is another word.
+    (should-not (daselt-abv--same-word-variant-p
+                 glued '((("su[bcfgprs]") . prefix) (("sheaf") . root)
+                         (" " . formal) (("case") . root))))))
 
 
 (provide 'daselt-abv-distill-tests)
