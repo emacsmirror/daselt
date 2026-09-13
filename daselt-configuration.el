@@ -686,29 +686,30 @@ only produces a warning.  Return the number of code files
 registered."
   (let ((count 0))
     (dolist (package (oref config packages))
-      (let ((entries (cl-remove-if-not
-                      (lambda (e) (member (car e) (oref package lisp-files)))
-                      (oref config code))))
-        (when entries
-          (cl-incf count (length entries))
-          (let ((pkg-name (oref package name)))
-            (daselt-bind--register-after-load
-             pkg-name
-             (lambda ()
-               (dolist (e entries)
-                 (pcase (cdr (assq 'type (cdr e)))
-                   ((or 'byte 'source)
-                    (dolist (form (cdr (assq 'forms (cdr e))))
+      (when (oref package enabled)
+        (let ((entries (cl-remove-if-not
+                        (lambda (e) (member (car e) (oref package lisp-files)))
+                        (oref config code))))
+          (when entries
+            (cl-incf count (length entries))
+            (let ((pkg-name (oref package name)))
+              (daselt-bind--register-after-load
+               pkg-name
+               (lambda ()
+                 (dolist (e entries)
+                   (pcase (cdr (assq 'type (cdr e)))
+                     ((or 'byte 'source)
+                      (dolist (form (cdr (assq 'forms (cdr e))))
+                        (condition-case err
+                            (eval form)
+                          (error (warn "Daselt: skipping a form of %s: %s"
+                                       (car e) (error-message-string err))))))
+                     ('native
                       (condition-case err
-                          (eval form)
-                        (error (warn "Daselt: skipping a form of %s: %s"
-                                     (car e) (error-message-string err))))))
-                   ('native
-                    (condition-case err
-                        (load (cdr (assq 'eln (cdr e))) nil t)
-                      (error (warn "Daselt: cannot load native code of %s: %s"
-                                   (car e) (error-message-string err)))))
-                   (_ (warn "Unknown code entry type for %s" (car e)))))))))))
+                          (load (cdr (assq 'eln (cdr e))) nil t)
+                        (error (warn "Daselt: cannot load native code of %s: %s"
+                                     (car e) (error-message-string err)))))
+                     (_ (warn "Unknown code entry type for %s" (car e))))))))))))
     count))
 
 ;;;; Applying the configuration
@@ -798,7 +799,9 @@ it and note CONFIGNAME and FILENAME in the documentation."
 
 (defun daselt-configuration-apply-constantlist-entry (package entry)
   "Set the constants of ENTRY of PACKAGE, deferred like a bindlist.
-`special' entries are skipped, as in the old machinery."
+`special' entries are skipped, as in the old machinery.  The value
+expressions may use `buffer-file-name' (like the old file-based
+processing did), so it is bound to the entry's file."
   (unless (eq (oref entry kind) 'special)
     (let* ((form (oref entry form))
            (file (daselt-configuration--entry-file entry package))
@@ -806,7 +809,8 @@ it and note CONFIGNAME and FILENAME in the documentation."
       (daselt-configuration--defer
        entry package
        (lambda ()
-         (daselt-configuration--set-constants form "daselt-" "daselt" file))
+         (let ((buffer-file-name file))
+           (daselt-configuration--set-constants form "daselt-" "daselt" file)))
        head))))
 
 (defun daselt-configuration--add-advice (adlist)

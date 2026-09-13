@@ -141,6 +141,23 @@ FILES is a list of (REL-PATH . CONTENTS).  Return the directory."
         (delete-directory (file-name-directory daselt-configuration-file)
                           t)))))
 
+(ert-deftest daselt-config-constantlist-entry-sees-buffer-file-name ()
+  "Constantlist value expressions may use `buffer-file-name'.
+The old file-based processing evaluated them in the file's
+buffer; the entry-based apply binds it to the entry's file."
+  (let* ((pkg (daselt-package-config :name 'cfn-test-pkg))
+         (entry (daselt-config-entry
+                 :form '((cfn-test-var . (file-name-nondirectory
+                                          (buffer-file-name))))
+                 :kind 'init
+                 :source-file "mode-configs/cfn-test-pkg/cfn.dcl")))
+    (when (boundp 'cfn-test-var) (makunbound 'cfn-test-var))
+    (unwind-protect
+        (progn
+          (daselt-configuration-apply-constantlist-entry pkg entry)
+          (should (equal (symbol-value 'cfn-test-var) "cfn.dcl")))
+      (when (boundp 'cfn-test-var) (makunbound 'cfn-test-var)))))
+
 ;;;; Export
 
 (ert-deftest daselt-config-export-writes-entries ()
