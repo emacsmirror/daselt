@@ -43,6 +43,7 @@
 (require 'eieio-base)
 (require 'cl-lib)
 (require 'seq)
+(require 'daselt-base)
 
 
 ;;;; Coordinates
@@ -379,6 +380,29 @@ provenance tracking."
 (cl-defmethod daselt-eieio-object-to-sexp ((obj daselt-persistent-constantlist))
   "Return the original constantlist s-expression stored in OBJ."
   (oref obj form))
+
+
+;;;; Predicate fixups
+;;
+;; `defclass' automatically defines a `<class>-p' class predicate,
+;; and the class `daselt-coords' therefore defines a `daselt-coords-p'
+;; that would clobber the list predicate of the same name from
+;; `daselt-coords.el' (or vice versa) depending on load order.  This
+;; bit us when an old installed Daselt package provided the old
+;; `daselt-coords' while the new `daselt-eieio' was loaded over it:
+;; afterwards `daselt-coords-p' only accepted objects and plain
+;; coordinate lists like (2 3) were rejected ("Expected a
+;; daselt-dfk-datum").  Restore the combined meaning here, after
+;; all classes, so both load orders agree.
+
+(defun daselt-coords-p (obj)
+  "Return non-nil if OBJ is a `daselt-coords' object or a coordinate list.
+A coordinate list is a proper list of numbers."
+  (declare (side-effect-free t))
+  (or (and (eieio-object-p obj)
+           (object-of-class-p obj 'daselt-coords))
+      (and (proper-list-p obj)
+           (daselt-base-forall-p obj #'numberp))))
 
 
 ;;;; Object file readers, writers, and dispatch helpers

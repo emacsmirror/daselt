@@ -4,6 +4,7 @@
 
 (require 'ert)
 (require 'daselt-eieio)
+(require 'daselt-dfk)
 
 ;; Coordinates
 
@@ -210,6 +211,21 @@
     (should (equal (oref cfg keyboard-layout-type) "iso"))
     (should (eq (oref cfg translate-keys) t))
     (should (eq (oref cfg outside-mods) nil))))
+
+(ert-deftest daselt-eieio-does-not-clobber-coords-p ()
+  "Reloading `daselt-eieio' keeps `daselt-coords-p' accepting lists.
+`defclass daselt-coords' defines a class predicate of the same
+name that would clobber the list predicate of `daselt-coords.el'
+depending on load order (e.g. with an old installed Daselt
+providing `daselt-coords' already); plain coordinate lists like
+\(2 3) must keep being accepted either way."
+  (load (expand-file-name
+         "daselt-eieio.el"
+         (file-name-directory (locate-library "daselt-eieio"))))
+  (should (daselt-coords-p '(2 3)))
+  (should (daselt-coords-p (daselt-coords :layer 0 :row 1 :col 2)))
+  (should-not (daselt-coords-p '("a" "b")))
+  (should (daselt-dfk--datum-p '(2 3))))
 
 (provide 'daselt-eieio-test)
 ;;; daselt-eieio-test.el ends here

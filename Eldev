@@ -6,7 +6,8 @@
 
 
 ;; `ei-interface' is not on MELPA yet; link a local checkout.
-(let ((ei-dir (expand-file-name "~/proj/ei-interface/")))
+(let ((ei-dir (or (expand-file-name "~/.emacs.d/site-lisp/ei-interface/")
+                  (expand-file-name "~/proj/ei-interface/"))))
   (when (file-exists-p ei-dir)
     (add-to-list 'load-path ei-dir)))
 
