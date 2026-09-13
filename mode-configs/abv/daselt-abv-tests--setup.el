@@ -28,7 +28,7 @@
   (require 'daselt-dfk)
   (require 'daselt-coords)
   (require 'daselt-bind)
-  (require 'daselt-dirs)
+  
 
   ;; Load core abv classes used as specializers in `daselt-abv'.
   (require 'abv-language-table)

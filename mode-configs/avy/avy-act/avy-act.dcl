@@ -1,6 +1,6 @@
 ((avy-act-recenter-at-cur-line-keys
   . (flatten-list
-     (daselt-dirs-act-on-sexps-in-file
+     (daselt-base-act-on-sexps-in-file
       (concat (file-name-directory (buffer-file-name)) "avy-act-special-recenter.dbl")
       (lambda () (let ((blist (daselt-base-read-region)))
               (mapcar (lambda (bind)

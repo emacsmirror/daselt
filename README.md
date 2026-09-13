@@ -13,17 +13,28 @@ This package is [Daselt](https://gitlab.com/nameiwillforget/daselt)'s [Emacs](ht
 - `daselt-bind` allows Emacs to read bindings that use coordinates and store
   and manipulate them in bindlists.
 
-- `daselt-dirs` provides functions to recursively act on files in a directory
-  and automatically apply actions on file save.
+- `daselt-configuration` defines the persistent `daselt-configuration`
+  object, the source of truth for Daselt's configuration: the per-package
+  configuration entries (bindlists, bindforms, constantlists, advicelists,
+  adviceforms, hooklists), the layout data and the compiled code of the
+  `.el` files under `mode-configs/`.  It is stored in the repository as
+  `daselt-configuration-data.el`, loaded quickly at startup (see
+  `daselt-mode`), navigable and editable through the ei-interface choice
+  interface (`daselt-configuration-navigate`; ei-interface is not on MELPA
+  yet, link a local checkout through the Eldev file), and re-imported per
+  machine when the compiled code was built on a different computer
+  (`daselt-configuration-import-compiled-code`).  The `.dbl`/`.dcl`/...
+  files remain as an export target for diffing and sharing
+  (`daselt-configuration-export`).
 
 - `daselt-mode` provides a mode that implements Daselt's shortcut layout in
-  Emacs.
+  Emacs.  On startup it loads the configuration object; on first start (or
+  after deleting it) it runs the full generation and imports the object
+  from `mode-configs/`.
 
-- `daselt-tri` can generate [Tridactyl](https://github.com/tridactyl/tridactyl) configurations from bindlists.
-
-StumpWM integration is no longer handled from Emacs: it now lives in the separate
-[d-stump](https://gitlab.com/nameiwillforget/d-stump) module, a native StumpWM
-(Common Lisp) package that reads Daselt bindlists directly.
+The in-Emacs generation of external configurations (StumpWM, Tridactyl,
+Nyxt) was removed: the sibling projects d-stump, d-tri and d-nyxt read the
+Daselt bindlists themselves.
 
 Daselt's Emacs module can now be installed through MELPA. However, to use Daselt, it is necessary to install some of its other components too.
 For more information, please visit the main page of [Daselt](https://gitlab.com/nameiwillforget/daselt).

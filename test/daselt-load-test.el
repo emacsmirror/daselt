@@ -39,12 +39,10 @@ afterwards."
     daselt-xkb
     daselt-dfk
     daselt-bind
-    daselt-dirs
-    daselt-cache
+    daselt-configuration
     daselt-mode
-    ;; `daselt-tri' and the umbrella `daselt' are not pulled in by the core
-    ;; load chain, so we require them explicitly below.
-    daselt-tri
+    ;; The umbrella `daselt' is not pulled in by the core
+    ;; load chain, so we require it explicitly below.
     daselt)
   "Every module that ships with d-emacs.")
 
@@ -65,8 +63,8 @@ This is the foundational \"starts error-free\" guarantee."
   "The umbrella `daselt' must load the core modules it documents."
   (require 'daselt)
   (dolist (core '(daselt-base daselt-eieio daselt-coords daselt-xkb
-                              daselt-dfk daselt-bind daselt-dirs
-                              daselt-cache daselt-mode))
+                              daselt-dfk daselt-bind
+                              daselt-configuration daselt-mode))
     (should (featurep core))))
 
 (ert-deftest daselt-load-public-entry-points-bound ()

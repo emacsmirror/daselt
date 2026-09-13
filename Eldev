@@ -1,10 +1,22 @@
-;; Eldev configuration file for Daselt
-;; Needed for testing the EIEIO rewrite
+;;; Eldev project file for Daselt
 
-;; Set package-local-naming so we can use our own naming conventions
 (setq eldev-project-name "daselt")
 
-;; We depend on Emacs 30.1+
-(eldev-use-package-archive 'gnu)
+;; We depend on Emacs 30.1+.
 
-;; Don't auto-load; tests will require features as needed
+
+;; `ei-interface' is not on MELPA yet; link a local checkout.
+(let ((ei-dir (expand-file-name "~/proj/ei-interface/")))
+  (when (file-exists-p ei-dir)
+    (add-to-list 'load-path ei-dir)))
+
+;; Don't auto-load; tests will require features as needed.
+
+;; Run all tests:  eldev test
+;; Run one file:   eldev test -f daselt-configuration-test.el
+
+;; mode-configs holds configuration files, not package sources;
+;; they are compiled by daselt-configuration-import in the user
+;; Emacs, not by Eldev.
+(setf eldev-main-fileset
+      `(:and ,eldev-main-fileset (:not "./mode-configs/**") (:not "./tmp/**")))

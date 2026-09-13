@@ -1,11 +1,11 @@
 ;;; daselt-mode.el --- Provides daselt-mode -*- lexical-binding: t; -*-
 
-;; Copyright (C) 2024, 2025  Alexander Prähauser
+;; Copyright (C) 2024, 2025, 2026  Alexander Prähauser
 
 ;; Author: Alexander Prähauser <ahprae@protonmail.com>
 ;; Version: 1.0
 ;; Keywords: tools
-;; URL: https://gitlab.com/nameiwillforget/d-emacs/-/blob/master/daselt-dirs.elhttps://gitlab.com/nameiwillforget/d-emacs/daselt-mode/
+;; URL: https://codeberg.org/nameiwillforget/d-emacs
 
 ;; This file is part of Daselt.
 
@@ -26,21 +26,30 @@
 
 ;; Define `daselt-mode', the implementation of the Daselt shortcut-layout in
 ;; Emacs and provide commands needed to start it. Commands bound to keys are in
-;; `mode-configs/daselt-mode/daselt-ext.del'.
+;; `mode-configs/daselt-mode/daselt-ext.el'.
+
+;; When `daselt-mode' starts, it loads the persistent
+;; `daselt-configuration' object (see `daselt-configuration.el'),
+;; which holds the per-package configuration entries, the layout
+;; data and the compiled code of the `.el' files under
+;; `mode-configs/'.  This is as quick as reading one file.  When
+;; the compiled code was imported on a different computer --- or
+;; the `.el' sources changed --- the mode re-imports it
+;; automatically before applying the configuration.  On the first
+;; start, or when the configuration file is missing, the full
+;; generation runs and the object is built from the `mode-configs'
+;; directory.
 
 ;;; Code:
 ;;;; Preamble
 (declare-function daselt-minor-mode-key-binding "daselt-mode-ext" (key))
-(declare-function daselt-stump-translate-daselt-keys "daselt-stump" nil)
 
 (require 'daselt-base)
 (require 'daselt-coords)
 (require 'daselt-xkb)
 (require 'daselt-dfk)
 (require 'daselt-bind)
-(require 'daselt-dirs)
-(require 'daselt-eieio)
-(require 'daselt-cache)
+(require 'daselt-configuration)
 (require 'cl-lib)
 (require 'org-table)
 
@@ -50,9 +59,6 @@
 
 ;; If daselt-stump isn't loaded, this variable will not be bound…
 (defvar daselt-stump)
-
-;; and this will never be called
-(defvar daselt-stump-pkg-configs-directory)
 
 ;; These are generated when starting the mode.
 (defvar daselt-xkb-layouts)
@@ -69,7 +75,7 @@ Teardown of deferred eval forms is now handled by
 ;; ;;;;; Let's read in the dxkb-file
 ;; (daselt-xkb-generate-layouts)
 
-;;;;; Customs
+;;;; Customs
 (defgroup daselt-mode
   nil
   "This group houses all customization options for daselt."
@@ -214,13 +220,13 @@ Refer to `daselt-latex-insert-normpair-yas-snippet' for details."
   :group 'daselt-mode)
 
 
-;;;;; Maps
+;;;; Maps
 (defvar-keymap daselt-mode-miscellaneous-map)
 (defvar-keymap daselt-mode-theme-map)
 
 (defvar-keymap daselt-mode-map)
 
-;;;;; Rebinder functions, taken from Abdulla Bubshait's rebinder package: https://github.com/darkstego/rebinder.el
+;;;; Rebinder functions, taken from Abdulla Bubshait's rebinder package: https://github.com/darkstego/rebinder.el
 (defun daselt-mode-dynamic-binding (key &optional toggle)
   "Create a dynamic binding for KEY in the current context.
 
@@ -253,16 +259,16 @@ is a key event, the modifiers are toggled appropriately."
   (cond
    ((and (listp item)
 	 (not (listp (cdr item))))
-    (cons (daselt-mode-toggle-ctrl (car item)) (cdr item)))
-   ((listp item)
-    (mapcar #'daselt-mode-toggle-ctrl item))
-   ((event-basic-type item)
-    (let ((mods (event-modifiers item))
-	  (key (event-basic-type item)))
-      (if (member 'control mods)
-	  (event-convert-list (append (remove 'control mods) (list key)))
-	(event-convert-list (append (append mods '(control)) (list key))))))
-   (t item)))
+     (cons (daselt-mode-toggle-ctrl (car item)) (cdr item)))
+    ((listp item)
+     (mapcar #'daselt-mode-toggle-ctrl item))
+    ((event-basic-type item)
+     (let ((mods (event-modifiers item))
+	   (key (event-basic-type item)))
+       (if (member 'control mods)
+	   (event-convert-list (append (remove 'control mods) (list key)))
+	 (event-convert-list (append (append mods '(control)) (list key))))))
+    (t item)))
 
 (defun daselt-mode-rebind (keylist)
   "Rebind keys according to KEYLIST, where each entry is a cons cell.
@@ -273,7 +279,7 @@ combination that acts as the prefix key."
           keylist))
 
 
-;;;;; Functions
+;;;; Functions
 (defun daselt-mode--generate-replace-strings ()
   "Update `daselt-bind-replace-binding-strings-alist' based on current bindings.
 
@@ -300,21 +306,18 @@ Utilizes `d-special-quick-keys-bindlist` as a foundation for generation."
   (let* ((filepath
           (concat daselt-mode-pkg-configs-directory "quick-keys.dbf"))
 
-         (keylist (prog1 (cl-remove-duplicates
-                          (flatten-list (daselt-dirs-act-on-sexps-in-file
-                                         filepath
-                                         (lambda ()
-                                           (let ((blist (eval (daselt-base-read-region))))
-                                             (remq nil (mapcar (lambda (bind)
-                                                                 (let ((sig (daselt-bind-string bind)))
-                                                                   (if (= 1 (length sig))
-                                                                       (string-to-char
-                                                                        sig))))
-                                                               (cdr blist))))))))
-                    (let ((filebuffer (get-file-buffer filepath))) ; `get-file-buffer' can get tripped up by symlinks.
-                      (unless daselt-dirs-keep-read-buffers
-                        (not filebuffer)
-                        (kill-buffer filebuffer)))))
+         (keylist (cl-remove-duplicates
+                   (flatten-list
+                    (mapcar (lambda (form)
+                              (let ((blist (eval form)))
+                                (remq nil (mapcar (lambda (bind)
+                                                    (let ((sig (daselt-bind-string bind)))
+                                                      (if (= 1 (length sig))
+                                                          (string-to-char
+                                                           sig))))
+                                                    (cdr blist)))))
+                            (daselt-configuration--read-forms-from-file
+                             filepath)))))
 
          runlist
          (permutedlist (cl-loop for n from 0 to (- (length keylist) 2)
@@ -329,7 +332,7 @@ Utilizes `d-special-quick-keys-bindlist` as a foundation for generation."
 
          (keystringpair (cons keystring
                               (mapconcat #'char-to-string permutedlist))))
-    
+
     (defvar daselt-mode-quick-key-list keylist
       "Quick key list for Daselt.
 Auto-generated using `daselt-mode--generate-quick-key-variables.'")
@@ -413,7 +416,7 @@ The keyboard-layout loaded is the d-xkb-variant specified by
           (apply #'call-process "undaselt" nil "*Async Daselt Buffer*" nil args)
         (apply #'start-process "undaselt" "*Async Daselt Buffer*" "undaselt" args)))))
 
-;;;;; The pkg-configs-issue
+;;;; The pkg-configs-issue
 (defun daselt-mode--pkg-configs-directory-test (dir)
   "Test whether DIR looks like daselt-mode's pkg-configs-directory."
   (declare (ftype (function (string) boolean))
@@ -450,70 +453,104 @@ don't do anything."
                             (daselt-mode--pkg-configs-directory-enter-manually)))
       (error (daselt-mode--pkg-configs-directory-enter-manually)))))
 
-;;;;; Cache-based file processing
+;;;; Startup pieces
 
-(defun daselt-mode--process-cached-config-files (cached-files)
-  "Process cached config files instead of directory traversal.
+(defun daselt-mode--apply-key-translations ()
+  "Add the C-g translations and apply `daselt-bind-key-translations-alist'.
+`key-translate' modifies Emacs global state, so translations are
+applied on every start, also from the configuration object."
+  (when daselt-bind-translate-keys
+    (if daselt-bind-translate-C-1-1--2-C-g
+        (let ((transcons
+               `(,(daselt-bind-string `(("C-" . (1 1 -2)))) . "C-g"))
+              (revtranscons
+               `("C-g" . ,(daselt-bind-string `(("C-" . (1 1 -2)))))))
+          (add-to-list 'daselt-bind-key-translations-alist transcons)
+          (add-to-list 'daselt-bind-key-translations-alist revtranscons)))
+    (mapc
+     (lambda (cns)
+       (condition-case err
+           (key-translate (car cns) (cdr cns))
+         (error (warn "Daselt: could not apply key translation %s: %s"
+                      (car cns) (error-message-string err)))))
+     daselt-bind-key-translations-alist)))
 
-CACHED-FILES is an alist of (filepath . contents) entries.
-This function calls the same per-file functions that
-`daselt-dirs-act-on-pkg-files-by-type-and-maybe-kill' would, but
-only for cached files, avoiding the full directory traversal."
-  (let ((undo-tree-auto-save-history nil))
-    (dolist (file-entry cached-files)
-      (let* ((filepath (car file-entry))
-             (filename (file-name-nondirectory filepath))
-             (ext (file-name-extension filename))
-             ;; Match the full path's matcher: substring "special" anywhere in the filepath.
-             (special-p (string-match-p "special" filepath)))
-        (when (and (stringp filepath) (file-exists-p filepath))
-          (condition-case err
-              (cond
-               ;; .del files: elc/lisp code, deferred until the package
-               ;; named by the containing directory has loaded.
-               ((equal ext "del")
-                (daselt-dirs-with-eval-load-elc-or-lispcode-in-file filepath))
+(defun daselt-mode--compute-boundaries ()
+  "Compute `daselt-bind-boundaries' from the coordinatized layouts."
+  (setq daselt-bind-boundaries
+        (list (daselt-coords-boundaries
+               (mapcar (lambda (placeval) (car placeval))
+                       (daselt-base-flatten-until
+                        (daselt-coords-get-layer
+                         (daselt-coords-coordinatize-layout
+                          (symbol-value daselt-dfk-layout))
+                         0)
+                        (lambda (lst) (daselt-coords-p (caar lst))))))
 
-               ;; .dbl files: bindlists
-               ((equal ext "dbl")
-                (if special-p
-                    ;; Special dbl: save as variable only
-                    (daselt-dirs-save-bindlists-in-file filepath)
-                  ;; Normal dbl: save and with-eval apply
-                  (daselt-dirs-save-and-with-eval-apply-bindlists-in-file filepath)))
+              (daselt-coords-boundaries
+               (mapcar (lambda (placeval) (car placeval))
+                       (daselt-base-flatten-until
+                        (daselt-coords-get-layer
+                         (daselt-coords-coordinatize-layout
+                          (symbol-value daselt-xkb-layout))
+                         1)
+                        (lambda (lst) (daselt-coords-p (caar lst)))))))))
 
-               ;; .deio files: EIEIO bindlist objects
-               ((equal ext "deio")
-                (if special-p
-                    (daselt-dirs-save-bindlists-in-eieio-file filepath)
-                  (daselt-dirs-save-and-with-eval-apply-bindlists-in-eieio-file filepath)))
+(defun daselt-mode--full-generation ()
+  "Run the full first-start generation of Daselt's layout data."
+  ;; Find out if it's an ansi keyboard
+  (unless (or (not daselt-mode-show-tutorial)
+              (not (eq (custom-variable-state 'daselt-dfk-keyboard-layout-type t)
+                       'standard)))
+    (customize-save-variable 'daselt-dfk-keyboard-layout-type
+                             (daselt-base-remove-text-properties-from-string
+                              (completing-read "Do you have an ansi or iso-keyboard (you have ansi if your left Shift-key is larger than CapsLock)? " daselt-dfk-supported-layout-types nil t))))
 
-               ;; .dbf files: bindforms (save only, matching full path)
-               ((equal ext "dbf")
-                (daselt-dirs-save-bindforms-in-file filepath))
+  (daselt-xkb-generate-layouts)
 
-               ;; .dcl files: constantlists (non-special only)
-               ((and (equal ext "dcl") (not special-p))
-                (daselt-dirs-with-eval-set-constantlists-in-file filepath))
+  ;; Refresh the daselt-xkb-layouts in case someone has changed bindings.
+  (daselt-xkb-set-layouts-list)
+  (put 'daselt-xkb-layout 'custom-options daselt-xkb-layouts)
 
-               ;; .dclo files: EIEIO constantlist objects (non-special only)
-               ((and (equal ext "dclo") (not special-p))
-                (daselt-dirs-with-eval-set-constantlists-in-eieio-file filepath))
+  ;; Add the key translations for C-g and ("C-" . (1 1 -2)) if they aren't there yet.
+  (daselt-mode--apply-key-translations)
 
-               ;; .dal files: advicelists (non-special only)
-               ((and (equal ext "dal") (not special-p))
-                (daselt-dirs-with-eval-add-advicelists-in-file filepath))
+  ;; Choose the layout
+  (if (or (not (boundp 'daselt-xkb-layout))
+          (and daselt-mode-show-tutorial
+               (eq (custom-variable-state 'daselt-xkb-layout t)
+                   'standard)))
+      (customize-save-variable 'daselt-xkb-layout
+                               (daselt-base-intern-from-parts
+                                "daselt-xkb"
+                                (completing-read
+                                 "Please pick the Daselt layout you want to use: "
+                                 (mapcar (lambda (sym)
+                                           (daselt-base-namecore sym
+                                                                 "daselt-xkb-"
+                                                                 "-layout"))
+                                         daselt-xkb-layouts))
+                                "layout")))
 
-               ;; .daf files: adviceforms (non-special only)
-               ((and (equal ext "daf") (not special-p))
-                (daselt-dirs-with-eval-add-adviceforms-in-file filepath))
+  ;; For a non-main layout put modifiers outside the layout unless they have been put in by hand.
+  (when (eq (custom-variable-state 'daselt-dfk-outside-mods t)
+            'standard)
+    (if (eq (symbol-value 'daselt-xkb-layout)
+            'daselt-xkb-main-layout)
+        (setopt daselt-dfk-outside-mods nil)
+      (setopt daselt-dfk-outside-mods t)))
 
-               ;; .dhl files: hooklists (non-special only)
-               ((and (equal ext "dhl") (not special-p))
-                (daselt-dirs-with-eval-process-hooklists-in-file filepath)))
-            (error
-             (when daselt-cache-verbose
-               (message "Error processing cached file %s: %s" filepath (error-message-string err))))))))))
+  ;; Generate daselt-dfk-layout from the daselt-xkb-layout.
+  (daselt-dfk-import-current-layout)
+
+  ;; Calculate layer boundaries.
+  (daselt-mode--compute-boundaries)
+
+  ;; redaselt
+  (if daselt-mode-redaselt
+      (if (file-exists-p "/usr/share/X11/xkb/symbols/dxkb")
+          (daselt-mode-redaselt)
+        (error "Please put the dxkb-file into `/usr/share/X11/xkb/symbols/' or deactivate daselt-mode-redaselt"))))
 
 ;;;; Mode
 (define-minor-mode daselt-mode
@@ -524,21 +561,23 @@ Rebinds most keys and revamps Emacs to implement Daselt's shortcut layout.
 Note that this assumes you have Daselt installed (most simply using Daselt's
 configure script from the repository):
 
-https://gitlab.com/nameiwillforget/d-emacs
+https://codeberg.org/nameiwillforget/d-emacs
 
-During startup, daselt-mode will ask you to set the options
-`daselt-xkb-layout' and `daselt-dfk-keyboard-layout-type', unless these
-options are non-standard or `daselt-mode-show-tutorial' is nil. In that
-case, it will assume you have already set these options correctly. If
-the option `daselt-mode-redaselt' is t, it will then run the `redaselt'
-shell-script with the values specified.
+During startup, daselt-mode loads the persistent `daselt-configuration'
+object, which is kept in the Daselt repository and holds the
+per-package configuration, the layout data and the compiled code
+of the `.el' files under `mode-configs/'.  When the compiled code
+was imported on a different computer, it is re-imported
+automatically at startup.  On the first start (or after deleting
+the object), the full generation runs and the object is built
+from the `mode-configs/' directory; you will be asked to set the
+options `daselt-xkb-layout' and `daselt-dfk-keyboard-layout-type'
+then, and the `redaselt' shell script is run as specified by
+`daselt-mode-redaselt'.
 
-`daselt-mode' uses a pkg-configs-directory as defined in `daselt-dirs' to
-store its configuration. When `daselt-mode' is started, it has to read all
-files in this directory. Depending on your hardware and installed packages this
-might take between a few seconds and maybe a minute. If you plan on toggling
-`daselt-mode' several times you can set `daselt-dirs-keep-read-buffers' to t
-to reduce the startup time.
+Navigate and edit the configuration with
+`daselt-configuration-navigate', the choice interface of the
+`ei-interface' package.
 
 When you quit `daselt-mode', all constants are reset. If the option
 `daselt-mode-undaselt' is non-nil, the `undaselt' shell-script is run,
@@ -552,231 +591,78 @@ resetting the keyboard layout as well."
         ;; Just to be sure that `daselt-emacs-dir' is set (if possible).
         (require 'daselt)
 
-        ;; Set `daselt-dirs-pkg-configs-directory' to `daselt-mode-pkg-configs-directory' while `daselt-mode' is on.
-        (unless (daselt-mode--pkg-configs-directory-test daselt-dirs-pkg-configs-directory)
-          (daselt-mode--find-pkg-configs-directory)
-          (if (bound-and-true-p daselt-dirs-pkg-configs-directory)
-              (progn (defvar daselt-daselt-dirs-pkg-configs-directory-backup)
-                     (setq daselt-daselt-dirs-pkg-configs-directory-backup
-                           daselt-dirs-pkg-configs-directory)))
-          (setopt daselt-dirs-pkg-configs-directory
-                  daselt-mode-pkg-configs-directory))
+        ;; Locate the pkg-configs directory (needed for the tutorial,
+        ;; quick keys and importing).
+        (daselt-mode--find-pkg-configs-directory)
 
-        ;; Try to load the cache.
-        (let ((cache-valid nil))
-          (when daselt-cache-enabled
-            (daselt-cache-load)
-            (setq cache-valid (daselt-cache-valid-p))
-            (if cache-valid
-                (progn
-                  (daselt-cache-apply)
-                  (when daselt-cache-verbose
-                    (message "Daselt cache is valid; skipping full generation.")))
-              (when daselt-cache-verbose
-                (message "Daselt cache is invalid or missing; doing full generation."))))
+        ;; `daselt-mode' without translated keys is borderline unusable.
+        (setq daselt-bind-translate-keys t)
 
-          ;; `daselt-mode' without translated keys is borderline unusable.
-          (setq daselt-bind-translate-keys t)
-
-          ;; Find out if it's an ansi keyboard
-          (unless (or (not daselt-mode-show-tutorial)
-                      (not (eq (custom-variable-state 'daselt-dfk-keyboard-layout-type t)
-                               'standard)))
-            (customize-save-variable 'daselt-dfk-keyboard-layout-type
-                                     (daselt-base-remove-text-properties-from-string
-                                      (completing-read "Do you have an ansi or iso-keyboard (you have ansi if your left Shift-key is larger than CapsLock)? " daselt-dfk-supported-layout-types nil t))))
-
-          (if cache-valid
-              ;; *** Cache fast path: skip expensive generation ***
+        (let ((config (condition-case nil
+                          (daselt-configuration-load)
+                        (error nil))))
+          (if config
+              ;; *** Fast path: apply the configuration object ***
               (progn
-                ;; Key translations still need to be applied every time
-                ;; because `key-translate' modifies Emacs global state.
-                (when daselt-bind-translate-keys
-                  (if daselt-bind-translate-C-1-1--2-C-g
-                      (let ((transcons
-                             `(,(daselt-bind-string `(("C-" . (1 1 -2)))) . "C-g"))
-                            (revtranscons
-                             `("C-g" . ,(daselt-bind-string `(("C-" . (1 1 -2)))))))
-                        (add-to-list 'daselt-bind-key-translations-alist transcons)
-                        (add-to-list 'daselt-bind-key-translations-alist revtranscons)))
-                  (mapc
-                   (lambda (cns) (key-translate (car cns) (cdr cns)))
-                   daselt-bind-key-translations-alist)))
+                ;; Re-import the compiled code when it was compiled on
+                ;; a different computer or the sources changed.
+                (unless (daselt-configuration-code-current-p config)
+                  (message "Daselt: compiled code out of date on this computer; re-importing")
+                  (daselt-configuration-import-compiled-code config)
+                  (daselt-configuration-save config))
 
-            ;; Refresh the daselt-xkb-layouts list (needed for the
-            ;; customization UI, but much cheaper than full generation).
-            (daselt-xkb-set-layouts-list)
-            (put 'daselt-xkb-layout 'custom-options daselt-xkb-layouts))
+                ;; Apply layout data, compiled code and the package
+                ;; entries.
+                (daselt-configuration-apply config)
 
-          ;; *** Full initialization path (no valid cache) ***
-          (daselt-xkb-generate-layouts)
+                ;; Key translations modify global state; apply them
+                ;; again every time.
+                (daselt-mode--apply-key-translations)
 
-          ;; Refresh the daselt-xkb-layouts in case someone has changed bindings.
-          (daselt-xkb-set-layouts-list)
-          (put 'daselt-xkb-layout 'custom-options daselt-xkb-layouts)
+                ;; Refresh the layout list for the customization UI.
+                (daselt-xkb-set-layouts-list)
+                (put 'daselt-xkb-layout 'custom-options daselt-xkb-layouts))
 
-          (if daselt-bind-translate-keys
-              ;; Add the key translations for C-g and ("C-" . (1 1 -2)) if they aren't there yet.
-              (progn (if daselt-bind-translate-C-1-1--2-C-g
-                         (let ((transcons
-                                `(,(daselt-bind-string `(("C-" . (1 1 -2)))) . "C-g"))
-                               (revtranscons
-                                `("C-g" . ,(daselt-bind-string `(("C-" . (1 1 -2)))))))
-                           (add-to-list 'daselt-bind-key-translations-alist transcons)
-                           (add-to-list 'daselt-bind-key-translations-alist revtranscons)))
-                     (mapc
-                      (lambda (cns) (key-translate (car cns) (cdr cns)))
-                      daselt-bind-key-translations-alist)))
+            ;; *** First run: full generation and import ***
+            (daselt-mode--full-generation)
 
-          ;; Choose the layout
-          (if (or (not (boundp 'daselt-xkb-layout))
-                  (and daselt-mode-show-tutorial
-                       (eq (custom-variable-state 'daselt-xkb-layout t)
-                           'standard)))
-              (customize-save-variable 'daselt-xkb-layout
-                                       (daselt-base-intern-from-parts
-                                        "daselt-xkb"
-                                        (completing-read
-                                         "Please pick the Daselt layout you want to use: "
-                                         (mapcar (lambda (sym)
-                                                   (daselt-base-namecore sym
-                                                                         "daselt-xkb-"
-                                                                         "-layout"))
-                                                 daselt-xkb-layouts))
-                                        "layout")))
+            ;; Add all files in pkg-configs to the load-path.
+            (let ((default-directory daselt-mode-pkg-configs-directory))
+              (normal-top-level-add-to-load-path '("."))
+              (normal-top-level-add-subdirs-to-load-path))
 
-          ;; For a non-main layout put modifiers outside the layout unless they have been put in by hand.
-          (when (eq (custom-variable-state 'daselt-dfk-outside-mods t)
-                    'standard)
-            (if (eq (symbol-value 'daselt-xkb-layout)
-                    'daselt-xkb-main-layout)
-                (setopt daselt-dfk-outside-mods nil)
-              (setopt daselt-dfk-outside-mods t)))
+            ;; Build the configuration object from the pkg-configs
+            ;; directory; this also compiles the `.el' files and saves
+            ;; the object.
+            (setq config (daselt-configuration-import
+                          daselt-mode-pkg-configs-directory))
 
-          ;; Generate daselt-dfk-layout from the daselt-xkb-layout.
-          (daselt-dfk-import-current-layout)
+            ;; Apply it (registers the deferred evaluations, makes the
+            ;; compiled code effective).
+            (daselt-configuration-apply config)))
 
-          ;; Set constants
-          (when (bound-and-true-p daselt-stump)
-            (require 'daselt-stump)
-            (setopt daselt-bind-outside-translations-alist
-                    (daselt-stump-translate-daselt-keys))
+        ;; Quick-key variables.
+        (daselt-mode--generate-quick-key-variables)
 
-            ;; We can also apply the daselt-stump-bindlists here.
-            (daselt-dirs-act-on-pkg-files-by-type-and-maybe-kill
-             `(((lambda (filename)
-                  (daselt-dirs-save-bindlists-in-file filename "daselt-stump")) . "dbl")
-               ((lambda (filename)
-                  (daselt-dirs-save-bindforms-in-file filename "daselt-stump")) . "dbf"))
-             daselt-stump-pkg-configs-directory t nil "daselt-stump"))
+        ;; Add to emulation
+        (if daselt-mode-put-daselt-mode-map-into-emulation
+            (add-to-list 'emulation-mode-map-alists
+                         `((daselt-mode . ,daselt-mode-map))))
 
-          ;; Calculate layer boundaries.
-          (setq daselt-bind-boundaries
-                (list (daselt-coords-boundaries
-                       (mapcar (lambda (placeval) (car placeval))
-                               (daselt-base-flatten-until
-                                (daselt-coords-get-layer
-                                 (daselt-coords-coordinatize-layout
-                                  (symbol-value daselt-dfk-layout))
-                                 0)
-                                (lambda (lst) (daselt-coords-p (caar lst))))))
+        (if daselt-mode-globalize-daselt-mode-map
+            (progn (unless (boundp daselt-global-map-backup)
+                     (setq daselt-global-map-backup global-map))
+                   (setq global-map daselt-mode-map)))
 
-                      (daselt-coords-boundaries
-                       (mapcar (lambda (placeval) (car placeval))
-                               (daselt-base-flatten-until
-                                (daselt-coords-get-layer
-                                 (daselt-coords-coordinatize-layout
-                                  (symbol-value daselt-xkb-layout))
-                                 1)
-                                (lambda (lst) (daselt-coords-p (caar lst))))))))
-
-          ;; Add all files in pkg-configs to the load-path.
-          (let ((default-directory daselt-dirs-pkg-configs-directory))
-            (normal-top-level-add-to-load-path '("."))
-            (normal-top-level-add-subdirs-to-load-path))
-
-          ;; Add pkg-config-options
-          (daselt-dirs-create-pkg-customization-options-function daselt-mode-pkg-configs-directory)
-
-          ;; redaselt
-          (if daselt-mode-redaselt
-              (if (file-exists-p "/usr/share/X11/xkb/symbols/dxkb")
-                  (daselt-mode-redaselt)
-                (error "Please put the dxkb-file into `/usr/share/X11/xkb/symbols/' or deactivate daselt-mode-redaselt")))
-
-          (setopt daselt-daselt-mode t) ; This should really be enabled (otherwise it won't recurse into the corresponding directory).
-
-          ;; Restore quick-key variables from cached state.
-          (daselt-mode--generate-quick-key-variables)
-
-          ;; Add to emulation
-          (if daselt-mode-put-daselt-mode-map-into-emulation
-              (add-to-list 'emulation-mode-map-alists
-                           `((daselt-mode . ,daselt-mode-map))))
-
-          (if cache-valid
-              ;; On cache hit, process files from cached contents.
-              (let ((cached-files (daselt-cache-get-config-files)))
-                (when cached-files
-                  (when daselt-cache-verbose
-                    (message "Daselt: applying %d cached config files" (length cached-files)))
-                  (daselt-mode--process-cached-config-files cached-files)))
-            ;; Full recursion through pkg-configs directory.
-            (let ((undo-tree-auto-save-history nil))
-              (daselt-dirs-act-on-pkg-files-by-type-and-maybe-kill
-               `((daselt-dirs-with-eval-load-elc-or-lispcode-in-file .  "del")
-                  (daselt-dirs-save-and-with-eval-apply-bindlists-in-file
-                   . ("dbl" "-special"))
-
-                 ;; Do rebinding before other operations, that way if something goes wrong, at least the layout is defined.
-                 (daselt-dirs-save-bindlists-in-file . ("dbl" "special"))
-                 (daselt-dirs-save-bindforms-in-file . "dbf")
-                 (daselt-dirs-with-eval-set-constantlists-in-file . ("dcl" "-special"))
-                 (daselt-dirs-with-eval-add-advicelists-in-file . ("dal" "-special"))
-                 (daselt-dirs-with-eval-add-adviceforms-in-file . ("daf" "-special"))
-                 (daselt-dirs-with-eval-process-hooklists-in-file . ("dhl" "-special"))
-
-                 ;; EIEIO object files (`.deio'/`.dclo').  These mirror
-                 ;; the `.dbl'/`.dcl' entries above and let a
-                 ;; pkg-configs directory store bindlists / constantlists
-                 ;; as serialized EIEIO objects.
-                 (daselt-dirs-save-and-with-eval-apply-bindlists-in-eieio-file
-                  . ("deio" "-special"))
-                 (daselt-dirs-save-bindlists-in-eieio-file . ("deio" "special"))
-                 (daselt-dirs-with-eval-set-constantlists-in-eieio-file
-                  . ("dclo" "-special")))
-               nil t)))
-
-          (if daselt-mode-globalize-daselt-mode-map
-              (progn (unless (boundp daselt-global-map-backup)
-                       (setq daselt-global-map-backup global-map))
-                     (setq global-map daselt-mode-map)))
-
-          (if daselt-mode-show-tutorial (daselt-mode-generate-tutorial t))
-
-          ;; Save the configuration to cache.
-          (when daselt-cache-enabled
-            ;; (daselt-cache-setup-watchers)
-            (daselt-cache-save))
-          ;; Install hooks for incremental cache updates
-          (daselt-cache--install-hooks)
-
-          ;; *** From here on, both paths converge ***
-          ))
+        (if daselt-mode-show-tutorial (daselt-mode-generate-tutorial t)))
     ;; Remove all eval forms that have been set by `daselt-mode'.
     (daselt-bind--remove-from-after-load-alist)
 
-    ;; Save the cache before tearing down.
-    (when daselt-cache-enabled
-      (daselt-cache-save))
-
-    ;; Uninstall cache update hooks
-    (daselt-cache--uninstall-hooks)
     ;; Similarly remove hooks.
-    (daselt-dirs-remove-hooks)
+    (daselt-configuration-remove-hooks)
 
-    ;; Let's also reset all global variables that have not been found by the recursion.
-    (daselt-dirs--reset-backed-up-variables)
+    ;; Let's also reset all global variables that have been found by the recursion.
+    (daselt-configuration-reset-variables)
 
     ;; Restore the keyboard layout.
     (if daselt-mode-undaselt (daselt-mode-undaselt))))

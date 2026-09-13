@@ -1,8 +1,0 @@
-;;; shr.deio --- EIEIO bindlist object  -*- lexical-binding: t; -*-
-;; Generated from /home/alex/proj/d-ext/d-emacs-eieio/mode-configs/shr/shr.dbl by convert-configs-to-eieio.el.
-
-(daselt-persistent-bindlist :form (shr-map ((1 -1 1) function nil))
-			    :source-file
-			    "/home/alex/proj/d-ext/d-emacs-eieio/mode-configs/shr/shr.dbl")
-
-;;; shr.deio ends here

@@ -1348,6 +1348,88 @@ If WITHCOMMENTS is t, also include occurences that are commented out."
                                     (literal ,str))))
                      (if (region-active-p) (region-end) nil)
                      t))
+;;;; Directory utilities
+;; These two generic utilities survived the removal of the old
+;; `daselt-dirs' configuration machinery; several configuration
+;; files use them to walk directories of configuration files.
+
+(defun daselt-base-recurse-through-directory (dir funtests &optional dirtest lstcolfun allfiles sortfun contt)
+  "Recursively apply functions to files in DIR based on condition tests.
+
+This function traverses the directory structure of DIR and applies specified
+functions to files that satisfy condition tests. The tests and functions are
+specified in FUNTESTS, a list of condition-function pairs (like FUNCTION .
+TEST). Each TEST takes two arguments: IDX, the index of the position of the file
+in the folder, and LIST, the list of file names. Each FUNCTION takes one
+argument, the file name.
+
+Optional behavior:
+
+- DIRTEST: A function that determines if a directory should be recursed into.
+
+- LSTCOLFUN: Collects results using this function if given, otherwise defaults
+  to `list', preserving directory structure.
+
+- ALLFILES: Include hidden files if set to non-nil.
+
+- SORTFUN: A sorting function for directory contents, applied if provided.
+
+- CONTT: If non-nil, continue applying tests even after the first match."
+  (declare (ftype (function (string
+                             list
+                             &optional (function (string) boolean)
+                             (function (list t) list)
+                             boolean
+                             (function (list) list)
+                             boolean)
+                            t)))
+  (daselt-base-funcalls-recursively
+   dir
+   funtests
+   (lambda (idx lst)
+     (and (file-directory-p (nth idx lst))
+          (if dirtest (funcall dirtest (nth idx lst)) t)))
+   (lambda (directory)
+     (let ((maybesorted (directory-files directory t
+                                         (if allfiles
+                                             (rx (or (: (not ".") (* not-newline))
+                                                     (: "." (+ (not ".")))))
+                                           "\\`[^.]")
+                                         sortfun)))
+       (if sortfun
+           (funcall sortfun maybesorted)
+         maybesorted)))
+   (lambda (lst result)
+     (if result
+         (append lst (list result))
+       lst))
+   lstcolfun
+   nil
+   nil
+   contt))
+
+(defun daselt-base-act-on-sexps-in-file (filepath function &optional untangle)
+  "Process all lists in the file with FILEPATH by executing FUNCTION on each.
+
+Map lists are identified by starting with a newline and backquote (`). The
+results can be collected using `list' or `append' if UNTANGLE is non-nil."
+  (declare (ftype (function (string (function () t) &optional boolean) t)))
+  (let ((buffer (current-buffer)))
+    (set-buffer (find-file-noselect filepath))
+    (prog1 (save-excursion
+             (cl-labels ((mark-and-unmark-sexp ()
+                           (mark-sexp)
+                           (prog1 (funcall function)
+                             (progn (deactivate-mark)
+                                    (forward-sexp)))))
+               (daselt-base-goto-min)
+               (cl-loop while (search-forward "\(" nil t)
+                        do (backward-char)
+                        if untangle
+                        append (mark-and-unmark-sexp)
+                        else collect (mark-and-unmark-sexp))))
+      (set-buffer buffer))))
+
 ;;;; Provide
 (provide 'daselt-base)
 ;;; daselt-base.el ends here

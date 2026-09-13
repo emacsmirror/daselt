@@ -1,8 +1,0 @@
-;;; avy-act-special-recenter.deio --- EIEIO bindlist object  -*- lexical-binding: t; -*-
-;; Generated from /home/alex/proj/d-ext/d-emacs-eieio/mode-configs/avy/avy-act/avy-act-special-recenter.dbl by convert-configs-to-eieio.el.
-
-(daselt-persistent-bindlist :form ((("C-" 1 0 -3)) (("C-" 1 0 3)))
-			    :source-file
-			    "/home/alex/proj/d-ext/d-emacs-eieio/mode-configs/avy/avy-act/avy-act-special-recenter.dbl")
-
-;;; avy-act-special-recenter.deio ends here

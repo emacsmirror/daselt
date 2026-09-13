@@ -9,15 +9,15 @@
 ;;
 ;; These tests check that contract at both levels:
 ;;   * the primitive deferral (`daselt-bind-with-eval-unless-init'), and
-;;   * the end-to-end `.dbl' path used by both the full and cached start-up
-;;     paths (`daselt-dirs-save-and-with-eval-apply-bindlists-in-file').
+;;   * the end-to-end path through the configuration object's
+;;     bindlist entries (`daselt-configuration-apply-bindlist-entry').
 
 ;;; Code:
 
 (require 'ert)
 (require 'cl-lib)
 (require 'daselt-bind)
-(require 'daselt-dirs)
+(require 'daselt-configuration)
 (require 'daselt-coords)
 (require 'daselt-base)
 
@@ -127,39 +127,32 @@ unloaded package such configs are applied immediately rather than deferred."
       (daselt-bind-with-eval-unless-init fp (lambda () (setq ran t)) feat)
       (should ran))))
 
-;;;; `.del' files are loaded with eval-after-load too
+;;;; Compiled package code in the configuration object
 
-(ert-deftest daselt-eval-del-file-deferred-until-package-load ()
-  "A `.del' file must load only after its package feature is loaded.
-The package feature is the containing directory's name.  `daselt-mode' loads
-`.del' files through `daselt-dirs-with-eval-load-elc-or-lispcode-in-file', so
-package-specific code in a `.del' is never evaluated before the package (and
-its variables/keymaps) exists."
-  (let* ((feat (daselt-eval-test--feature))
-         (feat-name (symbol-name feat))
-         ;; A package directory named after the feature, holding a `.del'.
-         (root (make-temp-file "daselt-delroot" :dir))
-         (pkgdir (progn (make-directory (expand-file-name feat-name root) t)
-                        (expand-file-name feat-name root)))
-         (delf (expand-file-name (concat feat-name ".del") pkgdir))
-         (marker (intern (format "daselt-eval-del-%d-loaded"
-                                 (cl-incf daselt-eval-test--n)))))
+(ert-deftest daselt-eval-embedded-code-effective-immediately ()
+  "The compiled code imported into the configuration applies at once.
+The `.el' files of `mode-configs' are compiled and embedded by
+`daselt-configuration-import-compiled-code'; applying the
+configuration evaluates them immediately, like abv loads its
+collection."
+  (let* ((pkg (intern (format "daselt-eval-code-%d"
+                              (cl-incf daselt-eval-test--n))))
+         (marker (intern (format "daselt-eval-code-%d-ran"
+                                 daselt-eval-test--n)))
+         (package (daselt-package-config :name pkg))
+         (config (daselt-configuration)))
+    (set marker nil)
+    (daselt-configuration-update-package config package)
+    (setf (slot-value config 'code)
+          `((,(format "mode-configs/%s/%s.el" pkg pkg)
+             . ((type . byte)
+                (forms . ((set (quote ,marker) t)))))))
     (unwind-protect
         (progn
-          (with-temp-file delf
-            (insert (format "(set (quote %S) t)\n" marker)))
-          (set marker nil)
-          (daselt-eval-test--preserving-state
-            (should-not (featurep feat))
-            ;; Dispatch through the same function daselt-mode uses.
-            (daselt-dirs-with-eval-load-elc-or-lispcode-in-file delf)
-            ;; Not loaded yet; only registered for deferred load.
-            (should-not (symbol-value marker))
-            (should (assq feat after-load-alist))
-            ;; Loading the package fires the deferred `.del' load.
-            (daselt-eval-test--load-feature feat)
-            (should (symbol-value marker))))
-      (delete-directory root t))))
+          (should-not (symbol-value marker))
+          (should (= (daselt-configuration-eval-code config) 1))
+          (should (symbol-value marker)))
+      (when (boundp marker) (makunbound marker)))))
 
 (ert-deftest daselt-eval-log-records-deferred-form ()
   "When `daselt-bind-eval-log' is set, deferred forms are recorded in it.
@@ -240,7 +233,7 @@ This pins the on/off/on toggle cycle of `daselt-mode'."
       (should (= ran2 1)))))
 
 (ert-deftest daselt-eval-reset-variables-only-restores-recorded-backups ()
-  "`daselt-dirs--reset-backed-up-variables' restores recorded backups only.
+  "`daselt-configuration-reset-variables' restores recorded backups only.
 A user variable that merely matches the old `daselt-.*-backup'
 apropos pattern must not be turned into a restore source."
   (let ((user-backup 'daselt-eval-user-backup)
@@ -252,7 +245,7 @@ apropos pattern must not be turned into a restore source."
     (push (cons backup orig) daselt-bind--backed-up-variables)
     (unwind-protect
         (progn
-          (daselt-dirs--reset-backed-up-variables)
+          (daselt-configuration-reset-variables)
           ;; The recorded backup restored its original...
           (should (= (symbol-value orig) 99))
           (should-not (boundp backup))
@@ -266,24 +259,25 @@ apropos pattern must not be turned into a restore source."
       (when (boundp 'daselt-eval-user) (makunbound 'daselt-eval-user))
       (setq daselt-bind--backed-up-variables nil))))
 
-;;;; End-to-end test through the real `.dbl' dispatch
+;;;; End-to-end test through the configuration object
 
 (ert-deftest daselt-eval-dbl-config-deferred-until-package-load ()
-  "A package's `.dbl' must be applied only after the package is loaded.
+  "A package's bindlist entry must be applied only after the package is loaded.
 This is the headline guarantee: the bindlist is saved and a deferred
 application is registered, but the target keymap is untouched until the
 package's feature is loaded, at which point the binding (and the keymap
 backup) appear."
   (let* ((pkg (format "daselt-eval-pkg-%d" (cl-incf daselt-eval-test--n)))
          (featsym (intern pkg))
-         (pkgroot (make-temp-file "daselt-eval-root" :dir))
-         (pkgdir (progn (make-directory (expand-file-name pkg pkgroot) t)
-                        (expand-file-name pkg pkgroot)))
-         (dbl (expand-file-name (concat pkg ".dbl") pkgdir))
          (mapsym (intern (concat pkg "-mode-map")))
          (cmdsym (intern (concat pkg "-cmd")))
          (bindlist-sym (intern (format "daselt-%s-bindlist" mapsym)))
          (backup-sym (intern (format "daselt-%s-backup" mapsym)))
+         (package (daselt-package-config :name featsym))
+         (entry (daselt-config-entry
+                 :form `(,mapsym ("a" . #',cmdsym))
+                 :kind 'normal
+                 :source-file (format "mode-configs/%s/%s.dbl" pkg pkg)))
          (daselt-xkb-layout 'daselt-eval-test--layout)
          (daselt-bind-translate-C-1-1--2-C-g t)
          (daselt-bind-replace-binding-strings-alist nil))
@@ -292,11 +286,9 @@ backup) appear."
           (progn
             (set mapsym (make-sparse-keymap))
             (defalias cmdsym (lambda () (interactive)))
-            (with-temp-file dbl
-              (insert (format "(%S (\"a\" . #'%S))\n" mapsym cmdsym)))
             ;; Package not yet loaded.
             (should-not (featurep featsym))
-            (daselt-dirs-save-and-with-eval-apply-bindlists-in-file dbl)
+            (daselt-configuration-apply-bindlist-entry package entry t)
             ;; The config has been saved and a deferred application registered
             ;; for the package feature, but the keymap is still untouched.
             (should (boundp bindlist-sym))
@@ -307,7 +299,6 @@ backup) appear."
             (daselt-eval-test--load-feature featsym)
             (should (lookup-key (symbol-value mapsym) (kbd "a")))
             (should (boundp backup-sym)))
-        (delete-directory pkgroot t)
         (when (boundp mapsym) (makunbound mapsym))
         (when (fboundp cmdsym) (fmakunbound cmdsym))
         (when (boundp bindlist-sym) (makunbound bindlist-sym))

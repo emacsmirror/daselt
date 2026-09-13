@@ -71,18 +71,15 @@
       (file-name-directory (or load-file-name (buffer-file-name)))
       "Directory Daselt's Emacs component is installed in.")
 
-;; Put here so it loads outside of daselt-stump.el
-(defgroup daselt-stump
-  nil
-  "Customization options for daselt-stump in Emacs."
-  :group 'daselt
-  :prefix "daselt-stump-")
-
-(defcustom daselt-stump
-  nil
-  "Non-nil means StumpWM integration with daselt-stump is active."
-  :type 'boolean
-  :group 'daselt-stump)
+;; The in-Emacs generation of external configurations (daselt-stump,
+;; daselt-tri, daselt-nyxt) was removed; the sibling projects read the
+;; bindlists themselves.  The variable stays so code that branches on
+;; StumpWM integration (e.g. translation setup) keeps working when the
+;; user sets it.
+(defvar daselt-stump nil
+  "Non-nil means StumpWM integration is active.
+Formerly set by daselt-stump; set it by hand if you use StumpWM
+integration elsewhere.")
 
 
 (require 'daselt-base)
@@ -91,8 +88,7 @@
 (require 'daselt-xkb)
 (require 'daselt-dfk)
 (require 'daselt-bind)
-(require 'daselt-dirs)
-(require 'daselt-cache)
+(require 'daselt-configuration)
 (require 'daselt-mode)
 
 
