@@ -587,7 +587,7 @@
  (("s-" . (1 0 -2)) . #'embark-act)
  (("s-" . (1 0 -1)) . #'daselt-replace-string-throughout-buffer)
  (("s-" . (1 0 1)) . #'daselt-replace-string-throughout-directory)
- (("s-" . (1 0 2)) . #'tea-timer)
+ (("s-" . (1 0 2)) . #'tea-time)
  (("s-" . (1 0 3)) . #'windresize)
  (("s-" . (1 0 5)) . #'org-brain-visualize)
 
@@ -816,13 +816,13 @@
 (daselt-mode-miscellaneous-map
 ;;;;; Strings
  ("5" . #'projectile-run-eshell)
- ("C" . #'calendar)
  ("C" . #'checkdoc)
+ ("C" . #'calendar)
  ("F" . #'flycheck-mode)
  ("G" . #'projectile-run-gdb)
  ("L" . #'package-lint-current-buffer)
- ("M" . #'daselt-switch-to-messages)
  ("M" . #'daselt-toggle-mode-line)
+ ("M" . #'daselt-switch-to-messages)
  ("P" . #'projectile-run-vterm)
  ("S" . #'eshell)
  ("[" . #'scroll-lock-mode)

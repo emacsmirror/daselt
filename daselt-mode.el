@@ -59,7 +59,11 @@
 (defvar daselt-dfk-layout)
 
 (defvar daselt-mode-eval-log nil
-  "Log for `daselt-mode' eval conditions.")
+  "Deprecated alias kept for compatibility.
+
+Teardown of deferred eval forms is now handled by
+`daselt-bind--remove-from-after-load-alist' via
+`daselt-bind--deferred-registry' and no longer uses a log.")
 (defvar daselt-emacs-dir)
 ;;;; Initialization
 ;; ;;;;; Let's read in the dxkb-file
@@ -375,35 +379,39 @@ NO-REFRESH is or optimization-purposes: `daselt-mode' already refreshes
 The keyboard-layout loaded is the d-xkb-variant specified in
 the option `daselt-mode-redaselt'."
   (interactive)
-  (let ((cmdstr (daselt-base-concat-with-separators
-                 " "
-                 "redaselt"
-                 (if daselt-mode-global-udevmon "--global" "")
-                 (daselt-base-namecore daselt-xkb-layout "daselt-xkb-" "-layout")
-                 (number-to-string daselt-mode-redaselt-time))))
+  ;; Arguments are passed as a list to a direct process call rather
+  ;; than through a shell, so metacharacters in layout or option
+  ;; names cannot be interpreted as shell syntax.
+  (let ((args (remq nil
+                    (list
+                     (when daselt-mode-global-udevmon "--global")
+                     (daselt-base-namecore daselt-xkb-layout "daselt-xkb-" "-layout")
+                     (number-to-string daselt-mode-redaselt-time)))))
     (let ((display-buffer-alist
            '(("\\*Async Daselt Buffer\\*"
               (display-buffer-no-window)))))
       (if daselt-mode-global-udevmon
-          (shell-command cmdstr "*Async Daselt Buffer*")
-        (async-shell-command cmdstr "*Async Daselt Buffer*")))))
+          (apply #'call-process "redaselt" nil "*Async Daselt Buffer*" nil args)
+        (apply #'start-process "redaselt" "*Async Daselt Buffer*" "redaselt" args)))))
 
 (defun daselt-mode-undaselt ()
-  "Run the `redaselt'-bash-script to switch your keyboard layout.
+  "Run the `undaselt'-bash-script to switch your keyboard layout.
 
 The keyboard-layout loaded is the d-xkb-variant specified by
 `daselt-xkb-layout'."
   (interactive)
-  (let ((cmdstr (daselt-base-concat-with-separators
-                 "undaselt"
-                 (if daselt-mode-global-udevmon "--global" "")
-                 daselt-mode-undaselt)))
+  ;; See `daselt-mode-redaselt' on why this uses a direct process call.
+  (let ((args (remq nil
+                    (list
+                     (when daselt-mode-global-udevmon "--global")
+                     (when (stringp daselt-mode-undaselt)
+                       daselt-mode-undaselt)))))
     (let ((display-buffer-alist
            '(("\\*Async Daselt Buffer\\*"
               (display-buffer-no-window)))))
       (if daselt-mode-global-udevmon
-          (shell-command cmdstr "*Async Daselt Buffer*")
-        (async-shell-command cmdstr "*Async Daselt Buffer*")))))
+          (apply #'call-process "undaselt" nil "*Async Daselt Buffer*" nil args)
+        (apply #'start-process "undaselt" "*Async Daselt Buffer*" "undaselt" args)))))
 
 ;;;;; The pkg-configs-issue
 (defun daselt-mode--pkg-configs-directory-test (dir)

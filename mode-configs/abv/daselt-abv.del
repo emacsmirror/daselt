@@ -27,6 +27,11 @@
 ;;                              and conversion suffixes from coordinates.
 ;;   `daselt-abv-names'       - `abv--add-name', `abv--add-macro' and
 ;;                              `abv--add-formula' Daselt methods.
+;;   `daselt-abv-syntax-help' - Daselt specializations of abv's
+;;                              syntax-helper generics: trigger legends
+;;                              and key-grid visualizations of
+;;                              inflection, word-type and conversion
+;;                              triggers.
 ;;
 ;; Requiring this module pulls in all of the above in the right order
 ;; and re-exports `daselt-abv' for backwards compatibility.
@@ -39,6 +44,7 @@
 (require 'daselt-abv-distill)
 (require 'daselt-abv-inflection)
 (require 'daselt-abv-names)
+(require 'daselt-abv-syntax-help)
 
 (provide 'daselt-abv)
 ;;; daselt-abv.del ends here

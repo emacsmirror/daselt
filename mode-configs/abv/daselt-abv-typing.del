@@ -18,22 +18,46 @@
 
 (require 'daselt-abv-layout)
 (require 'daselt-abv-ergonomics)
+(require 'abv-language-table)
 (require 'abv-corpus-language-statistics)
+(require 'abv-sublingual-table)
 
 ;;;; Assignment
 
+(defun daselt-abv--typing-value-coords (v)
+  "Return the coordinate list of an affix typing value V.
+Affix typings are single coordinates; rich values wrapping them
+are unwrapped via `abv-plain-value'."
+  (let ((plain (if (and (fboundp 'abv-rich-value-p)
+                        (abv-rich-value-p v))
+                   (abv-plain-value v)
+                 v)))
+    (if (daselt-coords-p plain) (list plain) nil)))
+
 (cl-defmethod abv-set-typings ((placevals list) (stats list)
-                               &key separators table reset morphs letter-freq layout)
+                               &key separators table reset morphs letter-freq layout
+                               taken-tables)
   "Set typings using PLACEVALS and STATS lists.
 
 Assign affixes to the given placevals according to the sorted frequencies in
 STATS. MORPHS overrides STATS if provided. If RESET is nil, skip affixes that
-are already present in TABLE."
+are already present in TABLE.
+
+TAKEN-TABLES is a list of typing tables whose values count as
+occupied coordinates: affixes typed here never land on a
+coordinate already taken in another graph, e.g. the parent
+language's."
   (let* ((affixes (or morphs (mapcar #'car stats)))
          (used-coords (make-hash-table :test 'equal))
-         (counts (make-hash-table :test 'equal))
-
-         ;; Filter out separator characters.
+         (counts (let ((ht (make-hash-table :test 'equal)))
+                   (dolist (tt (delq nil (and taken-tables
+                                              (ensure-list taken-tables))))
+                     (when (hash-table-p tt)
+                       (maphash (lambda (_k v)
+                                  (dolist (coord (daselt-abv--typing-value-coords v))
+                                    (puthash coord 1 ht)))
+                                tt)))
+                   ht))
          (placevals-without-separators (daselt-abv--filter-placevals-by-separators placevals separators))
          (univ-h (daselt-abv--placevals->coord-hash placevals-without-separators))
          (lower-paired-without-separators (daselt-abv--filter-to-paired placevals-without-separators))
@@ -78,15 +102,27 @@ This helper is the audited incremental interface for callers that want to avoid
 rebuilding the complete typing graph. It updates affix tables with type-specific
 frequency lists and types roots with `abv-typed-layout-type-root' using the
 graph root table, the statistics shared-affix matrix and LANGUAGE. RESET
-controls whether existing entries may be replaced."
+controls whether existing entries may be replaced.
+
+For a sub-language the typings go into the language's own
+graph (created on demand), and the parent language's graph tables
+are handed to the affix and root assignment as taken, so new
+typings avoid coordinates already used by the parent graph."
   (let* ((graph (abv-typed-layout-language-typing-graph layout language))
          (separators (and parse-data
                           (daselt-abv--parse-data-separators parse-data))))
     (unless graph
-      (user-error "No graph found for %s in %s"
-                  (oref language name) (oref layout name)))
-    (let ((affix-result nil)
-          (root-result nil))
+      (if (object-of-class-p language 'abv-sub-language)
+          (setq graph (abv-sublingual-table--ensure-typing-graph
+                       layout language))
+        (user-error "No graph found for %s in %s"
+                    (oref language name) (oref layout name))))
+    (let* ((parent-graph (and (object-of-class-p language
+                                                 'abv-sub-language)
+                              (abv-sublingual-table--parent-typing-graph
+                               layout language)))
+           (affix-result nil)
+           (root-result nil))
       (dolist (type '(prefix suffix infix))
         (and-let* ((placevals (slot-value
                                layout
@@ -114,7 +150,10 @@ controls whether existing entries may be replaced."
                                     (or reset
                                         (not (abv-language-abstraction
                                               morph language)))))
-                             morphs))))
+                             morphs)))
+                   (taken (and parent-graph
+                               (slot-boundp parent-graph table-symbol)
+                               (slot-value parent-graph table-symbol))))
           (push (cons type
                       (abv-set-typings
                        placevals
@@ -123,7 +162,8 @@ controls whether existing entries may be replaced."
                        :table typing-table
                        :morphs typed-morphs
                        :reset reset
-                       :layout layout))
+                       :layout layout
+                       :taken-tables (and taken (list taken))))
                 affix-result)))
       (dolist (morph (cl-remove-if-not
                       (lambda (cell) (eq (cdr cell) 'root))
@@ -135,7 +175,12 @@ controls whether existing entries may be replaced."
                      (ignore-errors
                        (oref stats shared-affix-frequencies))
                      language nil
-                     :reset reset))
+                     :reset reset
+                     :taken-tables (and parent-graph
+                                        (slot-boundp parent-graph
+                                                     'root-table)
+                                        (list (oref parent-graph
+                                                    root-table)))))
               root-result))
       (cons (cons 'root (nreverse root-result))
             (nreverse affix-result)))))
@@ -338,19 +383,26 @@ order. If none are free, choose by usage then ergonomic. Return coordinate."
 (cl-defmethod abv-typed-layout-type-root ((layout daselt-abv-layout)
                                           (root string) table
                                           &optional separators shared-matrix
-                                          language cue-table &key reset)
+                                          language cue-table &key reset
+                                          taken-tables)
         "Compute deep structure for ROOT on LAYOUT using ring expansion.
 
 This method enumerates base candidates, embellishes them, filters by valid
 symbol sequences and relative freedom (uniqueness of values) in TABLE and
 CUE-TABLE, and selects the best candidate by weighted score.
 
+TAKEN-TABLES is a list of further root tables whose values count
+as occupied: candidates landing on a deep structure already taken
+there are filtered out, so typings generated for one graph avoid
+structures used by another graph (e.g. the parent language's).
+
 It stores and returns the chosen deep structure as a list of coordinate tuples
 \(wrapped in an `abv-rich-value' if appropriate)."
         (let ((exists (gethash root table)))
     (if (and (not reset) exists)
                     exists
-            (let* ((daselt-abv--root-reverse-index (daselt-abv--build-reverse-index table))
+            (let* ((daselt-abv--root-reverse-index
+                    (daselt-abv--build-taken-reverse-index table taken-tables))
              (wobj (or (and (slot-boundp layout 'weights) (oref layout weights))
                        (abv-weights)))
              (wordp (and language (abv-language-word-p language root)))
@@ -430,7 +482,7 @@ It stores and returns the chosen deep structure as a list of coordinate tuples
 
 ;;;; Sequence-string methods
 
-(cl-defmethod abv-typed-layout-morph-sequence-string ((seq list) (layout daselt-abv-layout)
+      (cl-defmethod abv-typed-layout-morph-sequence-string ((seq list) (layout daselt-abv-layout)
                                                       (language abv-language) &key not-cued)
       "Daselt method for `abv-typed-layout-morph-sequence-string'.
 
@@ -439,38 +491,102 @@ for LANGUAGE.
 
 If no typing can be found for a morph, uses the empty string."
       (let* ((graph (abv-typed-layout-language-typing-graph layout language))
+         (parent-graph (and (object-of-class-p language
+                                               'abv-sub-language)
+                            (abv-sublingual-table--parent-typing-graph
+                             layout language)))
          (in-cue (and (not not-cued)
                       (= 1 (length seq))
                       (= 3 (length (caar seq)))))
-         (result (mapconcat
-                  (lambda (morph)
-                        (let* ((type (cdr morph))
-                           (abs (if (or in-cue (cl-member type '(morph-separator formal)))
-                                            (car morph)
-                                      (abv-language-abstraction morph language)))
-                           (typing (abv-typed-layout-morph-typing abs type graph))
-                           (plain-typing (abv-plain-value typing)))
-                      (if typing
-                                  (cond ((stringp plain-typing)
-                                 plain-typing)
+          (missing nil)
+           (result (mapconcat
+                    (lambda (morph)
+                            (let* ((type (cdr morph))
+                               (name-key (and (abv-morph--name-type-p type)
+                                              (abv-name-lookup-key (car morph))))
+                               (abs (if (or in-cue (cl-member type '(morph-separator formal)))
+                                                (car morph)
+                                          ;; Fall back to the raw form when
+                                          ;; no abstraction exists: it (or
+                                          ;; its plain twin) may still be
+                                          ;; typed in a graph.
+                                          (or (abv-language-abstraction morph language)
+                                              (car morph))))
+                             (typing (or
+                                      ;; Name cells are typed by their
+                                      ;; name-table abbreviation key,
+                                      ;; which is already a rendered key
+                                      ;; string; an unresolvable name
+                                      ;; yields nil and fails the
+                                      ;; sequence below like any
+                                      ;; untypeable morph.
+                                      name-key
+                                      (abv-typed-layout--lookup-with-plain-twin
+                                      abs type language
+                                      ;; Own graph first; morphs typed only
+                                      ;; in the parent language's graph
+                                      ;; render through it, so a sequence
+                                      ;; mixing own and parent typings is
+                                      ;; never truncated.  The plain-twin
+                                      ;; pass covers morphs whose stored
+                                      ;; form is threaded (e.g. root
+                                      ;; "fini" for plain "fine").
+                                      (list graph parent-graph))))
+                             (plain-typing (abv-plain-value typing)))
+                      (cond
+                       ((not typing)
+                        ;; An untypeable morph must fail the whole
+                        ;; sequence: a silently shortened string
+                        ;; would be accepted as a distillate string
+                        ;; and registered as garbage.
+                        (setq missing t) "")
+                       (t
+                        (let ((rendered
+                               (cond
+                                ((stringp plain-typing) plain-typing)
                                 ((daselt-coords-p plain-typing)
                                  (daselt-coords-binding plain-typing))
                                 ((cl-every #'daselt-coords-p plain-typing)
                                  (mapconcat #'daselt-coords-binding plain-typing))
                                 ((cl-every (lambda (plv)
-                                                 (and (consp plv)
+                                             (and (consp plv)
                                                   (daselt-coords-p (car plv))))
                                            plain-typing)
-                                 (mapconcat (lambda (plv) (daselt-coords-binding (car plv)))
-                                            plain-typing)))
-                        "")))
-                  seq)))
+                                 (mapconcat (lambda (plv)
+                                              (daselt-coords-binding (car plv)))
+                                            plain-typing))
+                                (t ""))))
+                          ;; A present typing whose binding renders
+                          ;; to nothing (e.g. coordinates on a layer
+                          ;; missing from the current keyboard
+                          ;; layout) must fail the sequence too.
+                          (when (string-empty-p rendered)
+                            (setq missing t))
+                          rendered)))))
+                   seq)))
     ;; If no cued symbol has been found, try un-cued ones.
-    (if (daselt-base-string-exists-and-nonempty result)
+    (if (and (not missing)
+             (daselt-base-string-exists-and-nonempty result))
                 result
           (or (and in-cue
                (abv-typed-layout-morph-sequence-string seq layout language :not-cued t))
-          result))))
+          (and (not missing) result)))))
+
+(cl-defmethod abv-typed-layout-morph-sequence-string
+    ((seq list) (layout daselt-abv-layout)
+     (language abv-sub-language) &key not-cued)
+  "Render SEQ from LANGUAGE's own graph, falling back to the parent's.
+The sub-language owns its typing graph; when some morph of
+SEQ is typed only in the parent language's graph, the parent
+graph provides the missing pieces."
+  (let ((own (cl-call-next-method)))
+    (if (daselt-base-string-exists-and-nonempty own)
+        own
+      (or (when-let ((parent (oref language parent-language)))
+            (ignore-errors
+              (abv-typed-layout-morph-sequence-string seq layout parent
+                                                      :not-cued not-cued)))
+          own))))
 
 (cl-defmethod abv-typed-layout-exchange-characters-in-graph
       ((_layout daselt-abv-layout) (graph abv-typing-graph) c1 c2 &key change-coordinates)
@@ -580,7 +696,36 @@ Works with both hash-tables and lists."
     (lambda (s) (cl-member s taken-strings :test #'string=)))
    (t (lambda (_) nil))))
 
+(defun daselt-abv--one-hot (dim idx)
+  "Return a list of length DIM with t at IDX and nil elsewhere."
+  (cl-loop for k below dim collect (and (= k idx) t)))
 
+(defun daselt-abv--make-search-rings (len &optional dim)
+  "Return the rings for sequences of length LEN over DIM positions (default 3)."
+  (let ((d (or dim 3)))
+    (cons nil
+          (cl-loop for j below d append
+                   (cl-loop for i from (1- len) downto 0 collect
+                            (cl-loop for k below len
+                                     collect (if (= k i)
+                                                 (daselt-abv--one-hot d j)
+                                               (make-list d nil))))))))
+
+
+
+(cl-defmethod abv-typed-layout-embellished-sequence-string :around
+    ((seq list) (layout daselt-abv-layout) (table abv-language-table)
+     &key taken-strings)
+  "Fall back to the numbered default when the Daselt search fails.
+The Daselt embellishment searches placeval rings and can come up
+empty (e.g. for single-morph distillates whose base string is
+taken); the generic numbered fallback then still produces a free
+variant so typing-key generation never dead-ends."
+  (or (condition-case nil
+          (cl-call-next-method)
+        (error nil))
+      (abv-typed-layout--numbered-sequence-string
+       seq layout table taken-strings)))
 
 (cl-defmethod abv-typed-layout-embellished-sequence-string
   ((seq list) (layout daselt-abv-layout) (table abv-language-table)

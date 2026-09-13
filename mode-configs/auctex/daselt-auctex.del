@@ -164,6 +164,7 @@ Requires `latex-extra'."
 
 (defun daselt-latex--current-section-header ()
   "Return the section header at point, or the closest preceding one.
+
 Return nil if there is no section at or before point.
 
 Requires `latex-extra'."
@@ -175,10 +176,11 @@ Requires `latex-extra'."
 
 (defun daselt-latex--parent-section-bounds (header)
   "Return the bounds of the section containing the section with HEADER.
-The return value is a cons (START . END), where START is the position
-of the containing (higher-level) section's header and END is the start
-of the next section at that level or higher (or `point-max').  Return
-nil if HEADER has no containing section.
+
+The return value is a cons (START . END), where START is the position of the
+containing (higher-level) section's header and END is the start of the next
+section at that level or higher (or `point-max'). Return nil if HEADER has no
+containing section.
 
 Requires `latex-extra'."
   (save-excursion
@@ -207,8 +209,9 @@ Requires `latex-extra'."
 
 (defun daselt-latex--find-sibling-section (header from bound direction)
   "Find the next section at HEADER's level, searching from FROM in DIRECTION.
-DIRECTION is 1 (forward) or -1 (backward); the search is bounded by
-BOUND.  Return the position of the matched header, or nil.
+
+DIRECTION is 1 (forward) or -1 (backward); the search is bounded by BOUND.
+Return the position of the matched header, or nil.
 
 Requires `latex-extra'."
   (save-excursion
@@ -224,9 +227,10 @@ Requires `latex-extra'."
 
 (defun daselt-latex--move-section-same-level (n)
   "Move N sections at the same level, wrapping within the parent section.
-N>0 moves forward, N<0 moves backward.  When the movement would leave
-the containing higher-level section, wrap to the other end of the
-same-level sections in that section instead of ascending.
+
+N>0 moves forward, N<0 moves backward. When the movement would leave the
+containing higher-level section, wrap to the other end of the same-level
+sections in that section instead of ascending.
 
 Requires `latex-extra'."
   (let* ((header (daselt-latex--current-section-header))
@@ -251,9 +255,10 @@ Requires `latex-extra'."
 
 (defun daselt-latex-next-section-same-level (&optional n)
   "Move forward to the next section at the same level, wrapping within parent.
-With prefix argument N, move N sections.  If point is at the last
-section of its level within the containing higher-level section, wrap
-to the first one instead of ascending to the next higher-level section.
+
+With prefix argument N, move N sections. If point is at the last section of its
+level within the containing higher-level section, wrap to the first one instead
+of ascending to the next higher-level section.
 
 Requires `latex-extra'."
   (declare (ftype (function (&optional integer) t)))
@@ -266,9 +271,10 @@ Requires `latex-extra'."
 
 (defun daselt-latex-previous-section-same-level (&optional n)
   "Move backward to the previous same-level section, wrapping within parent.
-With prefix argument N, move N sections.  If point is at the first
-section of its level within the containing higher-level section, wrap
-to the last one instead of ascending to the containing section.
+
+With prefix argument N, move N sections. If point is at the first section of its
+level within the containing higher-level section, wrap to the last one instead
+of ascending to the containing section.
 
 Requires `latex-extra'."
   (declare (ftype (function (&optional integer) t)))
@@ -488,14 +494,21 @@ a new label."
   ;; Ensure RefTeX is loaded
   (require 'reftex)
   (save-excursion
-    (goto-char beg)
-    (while (re-search-forward "\\\\label{[^}]+}" end t)
+                                (goto-char beg)
+                                (while (re-search-forward "\\\\label{[^}]+}" end t)
       ;; Delete the old \label{...}
       (delete-region (match-beginning 0) (match-end 0))
       ;; Step back a bit so we're still within the environment
       (backward-char 1)
       ;; Insert the new label
       (reftex-label))))
+
+;;;;; Math-preview
+(defun daselt-latex-math-preview-refresh-region (beg end)
+  "Clear all math preview overlays in the region, then re-render them."
+  (interactive "r")
+  (math-preview-clear-region beg end)
+  (math-preview-region beg end))
 
 ;;;; Documentation
 (defun daselt-latex-texdoc (&optional arg)
@@ -508,22 +521,22 @@ With prefix argument ARG, also list all found manuals in a buffer before
 prompting for which one to open."
   (interactive "P")
   (if (not (executable-find "texdoc"))
-      (message "texdoc not found")
-    (let ((pkg (thing-at-point 'symbol t))
+                                  (message "texdoc not found")
+                  (let ((pkg (thing-at-point 'symbol t))
           buffer list doc default-doc)
       (setq pkg (TeX-read-string "View documentation for (in Emacs): " pkg))
       (unless (zerop (length pkg))
         ;; Collect manuals using `texdoc --list --nointeract'.
         (with-current-buffer
-            (setq buffer (get-buffer-create (format "*texdoc: %s*" pkg)))
-          (erase-buffer)
-          (call-process "texdoc" nil t nil "--list" "--nointeract" pkg)
-          (goto-char (point-min))
-          (while (re-search-forward
+                                        (setq buffer (get-buffer-create (format "*texdoc: %s*" pkg)))
+                        (erase-buffer)
+                        (call-process "texdoc" nil t nil "--list" "--nointeract" pkg)
+                        (goto-char (point-min))
+                        (while (re-search-forward
                   "^ *\\([0-9]+\\) +\\([-~/a-zA-Z0-9_.${}#%,:\\ ()]+\\)"
                   nil t)
             (push (cons (match-string 1) (match-string 2)) list))
-          (setq list (nreverse list)))
+                        (setq list (nreverse list)))
 
         (cond
          ((null list)
@@ -544,8 +557,8 @@ prompting for which one to open."
                           (car nums))))
             (setq doc (cdr (assoc choice list)))
             (if (and doc (file-exists-p doc))
-                (find-file doc)
-              (message "No valid selection or file does not exist.")))))))))
+                                            (find-file doc)
+                            (message "No valid selection or file does not exist.")))))))))
 
 (provide 'daselt-auctex)
 ;;; daselt-auctex.del ends here

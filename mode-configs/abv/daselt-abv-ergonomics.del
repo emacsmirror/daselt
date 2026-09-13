@@ -127,7 +127,7 @@ If LAYERS is given, restrict to those layers, otherwise use 1-8."
 (defun daselt-abv--roll (c1 c2)
   "Return non-nil if C1 and C2 form an inward roll on the same hand and row."
   (and (eq (daselt-abv--hand c1) (daselt-abv--hand c2)) (= (nth 1 c1) (nth 1
-                                                                           2))
+                                                                            c2))
        (= 1 (abs (- (abs (nth 2 c1)) (abs (nth 2 c2)))))))
 
 (defun daselt-abv--hold-column-for-layer (L)
@@ -193,7 +193,17 @@ The current implementation adds +0.1 if the starting coordinate has an available
 upper-layer pair and subtracts 0.05 for each existing mapping equal to SEQ."
   (let* ((coord1 (car (car seq)))
          (L (nth 0 coord1)) (r (nth 1 coord1)) (c (nth 2 coord1))
-         (pairs (slot-value daselt-abv--default-layout 'layer-pairs))
+         (pairs (or (and (slot-exists-p layout 'layer-pairs)
+                         (slot-boundp layout 'layer-pairs)
+                         (slot-value layout 'layer-pairs))
+                    ;; Fall back to the global default layout only
+                    ;; when it is actually initialized; depending on
+                    ;; it unconditionally crashes in environments
+                    ;; that never ran the dfk import.
+                    (and (boundp 'daselt-abv--default-layout)
+                         daselt-abv--default-layout
+                         (slot-value daselt-abv--default-layout
+                                     'layer-pairs))))
          (upper (cdr (assoc L pairs)))
          (pairedp (and upper
                        (assoc (list upper r c) (oref layout root-placevals) #'equal)))
@@ -350,6 +360,22 @@ that deep structure."
              table)
     idx))
 
+(defun daselt-abv--build-taken-reverse-index (table &optional taken-tables)
+  "Like `daselt-abv--build-reverse-index', but also index TAKEN-TABLES.
+Entries of TAKEN-TABLES (a list of root tables) count as occupied
+even though they do not belong to TABLE itself; this lets typings
+generated for one graph avoid deep structures already taken in
+another graph, e.g. the parent language's."
+  (let ((idx (daselt-abv--build-reverse-index table)))
+    (dolist (tt (delq nil (and taken-tables (ensure-list taken-tables))))
+      (when (hash-table-p tt)
+        (maphash (lambda (k v)
+                   (let ((coords (daselt-abv--value-coords v)))
+                     (when coords
+                       (puthash coords (cons k (gethash coords idx nil)) idx))))
+                 tt)))
+    idx))
+
 (defun daselt-abv--value-free-p (coords table &optional overcount)
   "Return non-nil if COORDS are not present as a value in TABLE.
 
@@ -399,6 +425,14 @@ CUE-TABLE entries are always checked for strict uniqueness."
              for plain = (daselt-abv--seq-placevals cand)
              for coords = (daselt-abv--seq-coords cand)
              when (and
+                   ;; Renderability: candidates whose key bindings
+                   ;; do not exist in the currently configured
+                   ;; keyboard layout (e.g. the emoji layer) would
+                   ;; produce typings that render as nothing; reject
+                   ;; them so typing generation never picks them.
+                   (cl-every (lambda (coord)
+                               (and (daselt-coords-binding coord) t))
+                             coords)
                    ;; Separator check
                    (not (and separators
                              (cl-some (lambda (pv)

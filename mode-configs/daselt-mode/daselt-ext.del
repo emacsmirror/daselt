@@ -829,6 +829,19 @@ ARG determines the scope of the kill."
   (let ((arg (or arg 0)))
     (kill-line arg)))
 
+;;;;;; Spacing
+
+(defun daselt-just-one-space (&optional n)
+  "Like `just-one-space', but also delete newlines around point.
+Leaves one space, or N spaces when called with a prefix argument.
+This is equivalent to calling `just-one-space' with a negative
+argument."
+  (interactive "*p")
+  (just-one-space (- (abs (or n 1)))))
+
+
+
+
 ;;;;;; Insertion
 (defun daselt-insert-and-return (str)
   "Insert STR and return to the position before insertion."

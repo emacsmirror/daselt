@@ -591,7 +591,11 @@ If an el-file with that name already exists, no new link is added."
     (declare (ftype (function (string) t)))
     (let ((el-name (concat (file-name-sans-extension fname) ".el")))
     (unless (file-exists-p el-name)
-      (async-shell-command (format "ln -s %s %s" fname el-name)))))
+      ;; Use `make-symbolic-link' rather than an `ln -s' shell command:
+      ;; a shell command would interpret metacharacters in FNAME.
+      (condition-case nil
+          (make-symbolic-link fname el-name)
+        (file-already-exists nil)))))
 
 ;;;;;;; Auto-insert for del-files
 (add-to-list 'auto-insert-alist
@@ -735,10 +739,11 @@ PFX is the prefix for the save and backup variables."
          (cl-flet ((apply-from-symbol (symbol)
                      (daselt-dirs-with-eval-apply-bindlist (symbol-value symbol))))
            (let ((symbol-s (daselt-bind-save-bindlist-as-variable blist pfx)))
-             (if (listp symbol-s) ; If `daselt-bind-save-bindlist-as-variable' returns a list we know there is a non-trivial eval condition.
-                 (with-eval-after-load (daselt-bind-head blist)
-                   (mapcar #'apply-from-symbol symbol-s))
-               (apply-from-symbol symbol-s)))))))
+              (if (listp symbol-s) ; If `daselt-bind-save-bindlist-as-variable' returns a list we know there is a non-trivial eval condition.
+                  (daselt-bind-with-eval-unless-init
+                   blistfile (lambda () (mapcar #'apply-from-symbol symbol-s))
+                   (daselt-bind-head blist))
+                (apply-from-symbol symbol-s)))))))
     nil))
 
 (defun daselt-dirs-reset-bindlists-in-file (&optional blistfile backuppfx)
@@ -824,7 +829,12 @@ CONFIGNAME in FILENAME."
             (unless (or (boundp backupsymb) ; Don't overwrite an existing backup.
                         (not (boundp constsymb)))
               (set backupsymb (symbol-value constsymb))
-              (put backupsymb 'variable-documentation symbdoc))
+              (put backupsymb 'variable-documentation symbdoc)
+              ;; Record the backup so teardown restores exactly what
+              ;; Daselt backed up and nothing else.
+              (cl-pushnew (cons backupsymb constsymb)
+                          daselt-bind--backed-up-variables
+                          :test #'equal))
             (set constsymb constval)
             (if (stringp symbdoc) ; If a variable isn't yet properly initialized, it might not provide documentation to modify.
                 (put constsymb 'variable-documentation
@@ -955,8 +965,9 @@ variables."
                   (daselt-dirs-with-eval-apply-bindlist (symbol-value symbol))))
         (let ((symbol-s (daselt-bind-save-bindlist-as-variable blist pfx)))
           (if (listp symbol-s)
-              (with-eval-after-load (daselt-bind-head blist)
-                (mapcar #'apply-from-symbol symbol-s))
+              (daselt-bind-with-eval-unless-init
+               blistfile (lambda () (mapcar #'apply-from-symbol symbol-s))
+               (daselt-bind-head blist))
             (apply-from-symbol symbol-s))))))
   nil)
 
@@ -1007,14 +1018,16 @@ ADLIST should consist of
                                  (declare (ftype (function (list)
                                                            ;; void  ; Compiler complains.
                                                            t)))
-                                 (let* ((head (unless (consp (car adlist)) (car adlist)))
-                                        (pkgname (daselt-base-containing-directory-base-name
-                                                  (buffer-file-name)))
-                                        (pkgsymb (intern pkgname))
-                                        (evalcond (if head head pkgsymb))
-                                        (radlist (if head (cdr adlist) adlist)))
-                                   (with-eval-after-load evalcond
-                                     (mapcar (lambda (adv)
+                                  (let* ((head (unless (consp (car adlist)) (car adlist)))
+                                         (pkgname (daselt-base-containing-directory-base-name
+                                                   (buffer-file-name)))
+                                         (pkgsymb (intern pkgname))
+                                         (evalcond (if head head pkgsymb))
+                                         (radlist (if head (cdr adlist) adlist)))
+                                    (daselt-bind-with-eval-unless-init
+                                     (buffer-file-name)
+                                     (lambda ()
+                                      (mapcar (lambda (adv)
                                                                                  (let (,@(remq nil
                                                              (list
                                                               `(advfun #',(intern (concat "advice-" str)))
@@ -1032,9 +1045,10 @@ ADLIST should consist of
                                                                                 fun
                                                                                 ,(if addp `props)))))
                                                             funs))
-                                                         symbs)))
-                                             radlist))
-                                   nil)))
+                                                          symbs)))
+                                              radlist))
+                                     evalcond)
+                                    nil)))
 
                            `(defun ,(intern (concat "daselt-dirs-with-eval-" str "-advicelists-in-file")) (&optional alfile)
                                ,(daselt-base-fill-string-like-docstring
@@ -1189,28 +1203,26 @@ bindings.
   nil)
 
 ;;;;;; dcl
-(defun daselt-dirs--reset-backed-up-variables (&optional pfx)
-                          "Restore each variable named VAR for which a variable `PFX-VAR-backup' exists.
+(defun daselt-dirs--reset-backed-up-variables (&optional _pfx)
+                          "Restore each variable for which Daselt recorded a backup.
 
-Unbinds the backup-symbols.
+The backups are taken from `daselt-bind--backed-up-variables', which
+records exactly the variables Daselt itself backed up.  Variables
+that merely match a name pattern are never touched, so user or
+package variables of the form `daselt-FOO-backup' are safe.
 
-PFX is `daselt-' by default."
+Unbinds the backup-symbols afterwards.  PFX is ignored (kept for
+backward compatibility)."
                           (declare (ftype (function (&optional string)
                             ;; void
                             t)))
-                          (mapc (lambda (symb)
-                                  (let* ((pfx (or pfx "daselt-"))
-                 (symbname (symbol-name symb))
-                 (pfxend (progn (string-match pfx symbname)
-                                (match-end 0)))
-                 (sfxbgn (progn (string-match "-backup" symbname)
-                                (match-beginning 0)))
-                 (origsymbname (substring symbname pfxend sfxbgn))
-                 (origsymb (intern origsymbname)))
-            (if (boundp symb)
-                                                                (progn (set origsymb (symbol-value symb))
-                       (makunbound symb)))))
-        (apropos-internal "daselt-.*-backup"))
+                          (dolist (backup-pair daselt-bind--backed-up-variables)
+                            (let ((backupsymb (car backup-pair))
+                                  (origsymb (cdr backup-pair)))
+                              (if (boundp backupsymb)
+                                  (progn (set origsymb (symbol-value backupsymb))
+                                         (makunbound backupsymb)))))
+                          (setq daselt-bind--backed-up-variables nil)
                           nil)
 
 

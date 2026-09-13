@@ -30,6 +30,12 @@
 (require 'abv-german)
 (require 'abv-corpus-language-statistics)
 
+(defvar daselt-dfk-layout)
+;; Pre-declared here: its value is produced at runtime by
+;; `daselt-dfk-import-current-layout' from daselt-dfk.el.
+
+(declare-function daselt-abv--erg-score "daselt-abv-ergonomics" (coord))
+
 (defvar daselt-abv-untyped nil
   "List of root strings that failed to be assigned a typing during generation.")
 (defvar daselt-abv-undistilled nil
@@ -184,12 +190,14 @@ SEQ can be a list of placevals (plain) or indexed placevals."
     (mapcar #'cdr seq)))
 
 (defvar daselt-abv--default-layout
-  (daselt-abv--generate-default-layout)
+  (when (boundp 'daselt-dfk-layout)
+    (daselt-abv--generate-default-layout))
   "Default abv layout instance preconfigured for Daselt.
 
 The instance precomputes valid placevals, class filters, layer pairs and
 save-file location. It is used by the assignment, visualization and
-deep-generation functions.")
+deep-generation functions. It stays nil until `daselt-dfk-layout' has
+been imported.")
 
 (cl-defmethod abv-layout-string ((_layout daselt-abv-layout) value)
   "Return the string corresponding to VALUE in the layout.
@@ -286,8 +294,8 @@ of ROOT."
   "Return sequences of indexed placevals for subsequences of STRING.
 
 Use `daselt-base-powerlist', `string-to-list' and
-`daselt-bind--get-unique-layout-match' to return sequences of indexed placevals
-of symbols present in STRING, in their original order.
+`daselt-bind--get-unique-layout-match' to return sequences of
+indexed placevals of symbols present in STRING, in their original order.
 
 Each element in a returned sequence is a cons of the form ((LETTER . INDEX) .
   PLACEVAL) where PLACEVAL is the layout placeval derived from LETTER; INDEX is
@@ -295,7 +303,8 @@ Each element in a returned sequence is a cons of the form ((LETTER . INDEX) .
   ordered left-to-right as in STRING.
 
 MIN and MAX bound the length of subsequences. MAX defaults to 2. This function
-  does not deduplicate equal sequences and does not filter by validity classes; it
+  does not deduplicate equal sequences and does not filter by validity
+  classes; it
   only uses the layout bindings."
   (let* ((chars (string-to-list (or string "")))
          (min (or min 1))
