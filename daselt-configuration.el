@@ -725,14 +725,21 @@ registered."
   "Alist of (FUNCTION . HOOK) pairs to remove when `daselt-mode' is disabled.")
 
 (defun daselt-configuration--entry-file (entry package)
-  "Return the path standing in for ENTRY of PACKAGE.
+  "Return the absolute path standing in for ENTRY of PACKAGE.
 The entry's source file when it has one; otherwise a synthetic
 path under the package's `mode-configs/' subdirectory, so that
 the naming and deferral logic that reads the file context keeps
-working for entries created through the ei interface."
-  (or (oref entry source-file)
-      (format "mode-configs/%s/%s.dbl"
-              (oref package name) (oref package name))))
+working for entries created through the ei interface.  The path
+must be absolute: value expressions read sibling files through
+\(file-name-directory (buffer-file-name)), and a relative path
+would resolve against `default-directory' at apply time —
+`find-file-noselect' then silently creates an empty buffer and
+the constant ends up nil."
+  (expand-file-name
+   (or (oref entry source-file)
+       (format "mode-configs/%s/%s.dbl"
+               (oref package name) (oref package name)))
+   (and (boundp 'daselt-emacs-dir) daselt-emacs-dir)))
 
 (defun daselt-configuration--defer (entry package fun &optional evalcond)
   "Run FUN now or once EVALCOND is fulfilled.

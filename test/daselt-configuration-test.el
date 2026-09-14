@@ -158,6 +158,27 @@ buffer; the entry-based apply binds it to the entry's file."
           (should (equal (symbol-value 'cfn-test-var) "cfn.dcl")))
       (when (boundp 'cfn-test-var) (makunbound 'cfn-test-var)))))
 
+(ert-deftest daselt-config-entry-file-is-absolute ()
+  "The entry file standing in for an entry is absolute.
+Value expressions read sibling files through
+\(file-name-directory (buffer-file-name)); a relative path would
+resolve against `default-directory' and silently produce an
+empty buffer, setting the constant to nil (avy-act did)."
+  (let* ((pkg (daselt-package-config :name 'abs-test-pkg))
+         (entry (daselt-config-entry
+                 :form '((abs-test-var . 1))
+                 :kind 'normal
+                 :source-file "mode-configs/abs-test-pkg/abs.dcl"))
+         (daselt-emacs-dir "/tmp/daselt-abs-test/"))
+    (should (file-name-absolute-p
+             (daselt-configuration--entry-file entry pkg)))
+    (should (equal (daselt-configuration--entry-file entry pkg)
+                   "/tmp/daselt-abs-test/mode-configs/abs-test-pkg/abs.dcl"))
+    ;; Synthetic paths are absolute, too.
+    (should (file-name-absolute-p
+             (daselt-configuration--entry-file
+              (daselt-config-entry :form '((v . 1))) pkg)))))
+
 ;;;; Export
 
 (ert-deftest daselt-config-export-writes-entries ()
