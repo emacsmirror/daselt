@@ -420,7 +420,8 @@ Recurse into nested directories, so nested packages (like
   (dolist (subdir (directory-files dir t "\\`[^.]"))
     (when (file-directory-p subdir)
       (let* ((name (intern (file-name-nondirectory (directory-file-name subdir))))
-             (package (daselt-configuration-find-package config name)))
+             (package (daselt-configuration-find-package config name))
+             (new-package (null package)))
         (unless package
           (setq package (daselt-package-config :name name))
           (daselt-configuration-update-package config package))
@@ -432,18 +433,24 @@ Recurse into nested directories, so nested packages (like
              package (file-name-extension file) file
              (file-relative-name file daselt-emacs-dir))))
         ;; The enabled flag replaces the generated `daselt-<pkg>'
-        ;; customization options.
-        (let ((custom (intern (format "daselt-%s" name))))
-          (setf (slot-value package 'enabled)
-                (if (boundp custom)
-                    (and (symbol-value custom) t)
-                  (condition-case nil
-                      (and (package-installed-p name) t)
-                    (error t))))
-          ;; Daselt's own configuration must always be enabled; the
-          ;; old machinery forced this with `(setopt daselt-daselt-mode t)'.
-          (when (eq name 'daselt-mode)
-            (setf (slot-value package 'enabled) t)))
+        ;; customization options of the old directory machinery.
+        ;; Packages already in the object keep their flag (the user
+        ;; may have toggled it through the ei interface); new ones
+        ;; are enabled by default --- the entries are deferred until
+        ;; the package's feature loads, so nothing happens for
+        ;; packages that are never loaded.  The old defaults
+        ;; (`featurep'/`package-installed-p') disabled built-in
+        ;; packages like dired and site-lisp packages like abv.
+        (when new-package
+          (let ((custom (intern (format "daselt-%s" name))))
+            (setf (slot-value package 'enabled)
+                  (if (boundp custom)
+                      (and (symbol-value custom) t)
+                    t))))
+        ;; Daselt's own configuration must always be enabled; the
+        ;; old machinery forced this with `(setopt daselt-daselt-mode t)'.
+        (when (eq name 'daselt-mode)
+          (setf (slot-value package 'enabled) t))
         ;; Nested package directories.
         (daselt-configuration--import-directory config subdir)))))
 

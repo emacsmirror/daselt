@@ -177,6 +177,39 @@ buffer; the entry-based apply binds it to the entry's file."
       (should (equal (daselt-configuration--read-forms-from-file file)
                      '(((0 1 1) . #'forward-char)))))))
 
+(ert-deftest daselt-config-import-enables-new-packages ()
+  "New packages are enabled by default, built-in ones included.
+The old defaults (`featurep'/`package-installed-p') disabled
+built-in packages like dired and site-lisp packages like abv,
+whose entries then never applied."
+  (let* ((dir (daselt-config-test--make-tree
+               '(("dired/dired.dbl" . "((0 1 1) . #'forward-char)\n"))))
+         (config (daselt-configuration))
+         (daselt-emacs-dir dir))
+    (daselt-configuration--import-directory config dir)
+    (should (oref (daselt-configuration-find-package config 'dired)
+                  enabled)))
+  (setq daselt-emacs-dir (file-name-directory
+                          (locate-library "daselt.el"))))
+
+(ert-deftest daselt-config-import-keeps-toggled-enabled ()
+  "Re-importing keeps the enabled flag of existing packages.
+The user may toggle `enabled' through the ei interface; an import
+over the same object must not reset it."
+  (let* ((dir (daselt-config-test--make-tree
+               '(("somepkg/somepkg.dbl" . "((0 1 1) . #'forward-char)\n"))))
+         (config (daselt-configuration))
+         (daselt-emacs-dir dir))
+    (daselt-configuration--import-directory config dir)
+    (setf (slot-value (daselt-configuration-find-package config 'somepkg)
+                      'enabled)
+          nil)
+    (daselt-configuration--import-directory config dir)
+    (should-not (oref (daselt-configuration-find-package config 'somepkg)
+                      enabled)))
+  (setq daselt-emacs-dir (file-name-directory
+                          (locate-library "daselt.el"))))
+
 ;;;; Compiled code
 
 (ert-deftest daselt-config-import-compiled-code-byte ()
