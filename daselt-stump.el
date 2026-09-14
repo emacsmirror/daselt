@@ -216,7 +216,7 @@ Use the files in `daselt-stump-pkg-configs-directory' for config. Call the
 resulting file FILENAME. The default for FILENAME is `d-stump.lisp'.
 
 If OFFICIAL is t, don't include user-files."
-  (declare (ftype (function (&optional string) string)))
+  (declare (ftype (function (&optional string boolean) string)))
   (interactive)
 
   (unless (bound-and-true-p daselt-stump-initialized)
@@ -276,7 +276,7 @@ If OFFICIAL is t, don't include user-files."
 Add in layer 0 to each layout first, just to be sure.
 
 If OFFICIAL is t, don't include user-files."
-  (declare (ftype (function ()
+  (declare (ftype (function (&optional boolean)
                             ;; (list string) ; Compiler complains.
                             list)))
 
