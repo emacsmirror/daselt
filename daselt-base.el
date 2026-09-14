@@ -80,6 +80,7 @@
 ;;   (unless (fboundp 'ftype)
 ;;     (defmacro ftype (&rest _args)
 ;;       nil)))
+(require 'cl-lib)
 
 ;;;; Customs
 (defgroup daselt
