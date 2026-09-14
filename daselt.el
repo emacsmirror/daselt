@@ -73,13 +73,21 @@
 
 ;; The in-Emacs generation of external configurations (daselt-stump,
 ;; daselt-tri, daselt-nyxt) was removed; the sibling projects read the
-;; bindlists themselves.  The variable stays so code that branches on
-;; StumpWM integration (e.g. translation setup) keeps working when the
-;; user sets it.
-(defvar daselt-stump nil
+;; bindlists themselves.  The option stays because the C-g handling
+;; branches on it: with StumpWM, the physical C-g key is rerouted by
+;; StumpWM to C-(1 1 -2) outside of Emacs, so Daselt must NOT do the
+;; internal C-g translations and remappings of the plain-Emacs setup
+;; (see `daselt-bind-generate-replace-binding-strings-alist' and
+;; `daselt-bind-draw-bindings-from-regexps').  It must stay a
+;; `defcustom': customized settings are queued until the definition
+;; loads, and only a defcustom triggers their application.
+(defcustom daselt-stump nil
   "Non-nil means StumpWM integration is active.
-Formerly set by daselt-stump; set it by hand if you use StumpWM
-integration elsewhere.")
+Set this to t when you use d-stump: it keeps C-g handled by
+StumpWM's reroute to C-(1 1 -2) instead of the internal
+translations of the plain-Emacs setup."
+  :type 'boolean
+  :group 'daselt)
 
 
 (require 'daselt-base)
