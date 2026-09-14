@@ -128,6 +128,18 @@ reference."
   :type 'boolean
   :group 'daselt-mode)
 
+(defcustom daselt-mode-stump-configs-directory
+  nil
+  "Directory holding the StumpWM bindlists used outside Emacs.
+
+This is the `stump-configs' directory of the d-stump project,
+which also used to live in this repository.  When nil, it is
+looked for next to `daselt-emacs-dir' and in the d-stump project
+of the Daselt umbrella repository; its `stumpwm' subdirectory
+must contain `remapped-keys-special.dbl'."
+  :type '(choice directory (const :tag "Find automatically" nil))
+  :group 'daselt-mode)
+
 (defcustom daselt-mode-show-tutorial
   t
   "Show the Daselt tutorial when `daselt-mode' is started.
@@ -562,6 +574,69 @@ applied on every start, also from the configuration object."
           (daselt-mode-redaselt)
         (error "Please put the dxkb-file into `/usr/share/X11/xkb/symbols/' or deactivate daselt-mode-redaselt"))))
 
+;;;; StumpWM outside translations
+
+(defun daselt-mode--stump-configs-directory ()
+  "Return the directory of the StumpWM bindlists, or nil.
+`daselt-mode-stump-configs-directory' when set; otherwise the old
+location in this repository and the d-stump project are tried."
+  (or daselt-mode-stump-configs-directory
+      (cl-some
+       (lambda (dir)
+         (and dir
+              (file-exists-p
+               (expand-file-name "stumpwm/remapped-keys-special.dbl" dir))
+              dir))
+       (list (and (boundp 'daselt-emacs-dir)
+                  (expand-file-name "stump-configs" daselt-emacs-dir))
+             (expand-file-name
+              "stump-configs"
+              (expand-file-name
+               "daselt/d-stump"
+               (or (getenv "DASELT_PROJECT_DIR")
+                   (expand-file-name "~/proj/d-ext"))))))
+       ))
+
+(defun daselt-mode-set-outside-translations ()
+  "Fill `daselt-bind-outside-translations-alist' from the remapped-keys bindlist.
+The `emacs' section of `remapped-keys-(user-defined-)special.dbl'
+says which signals StumpWM delivers instead of the layout keys
+\(e.g. the `g' key delivers `C-x' and the key at (1 1 -2)
+delivers the low-level `C-g' quit signal).  The binding strings
+must be swapped accordingly when the bindlists are applied;
+without this, the binding of the `g' position would land on the
+literal `C-g' key and hijack the quit switch.
+
+This replaces the setup the old `daselt-stump' package did when
+`daselt-stump' is non-nil."
+  (interactive)
+  (when (bound-and-true-p daselt-stump)
+    (let* ((dir (daselt-mode--stump-configs-directory))
+           (file (when dir
+                   (cl-find-if
+                    #'file-exists-p
+                    (mapcar (lambda (f) (expand-file-name f dir))
+                            '("stumpwm/remapped-keys-user-defined-special.dbl"
+                              "stumpwm/remapped-keys-special.dbl"))))))
+      (if file
+          (let (transconses)
+            (dolist (form (daselt-configuration--read-forms-from-file file))
+              (when (and (consp form)
+                         (equal (daselt-bind-head form) "emacs"))
+                (dolist (bind (cdr form))
+                  (let ((val (cdr bind)))
+                    (push (cons (daselt-bind-string bind)
+                                (if (member val daselt-xkb-special-key-names)
+                                    (daselt-xkb--format-special-key val)
+                                  val))
+                          transconses)))))
+            (setq daselt-bind-outside-translations-alist
+                  (nreverse transconses))
+            (when (called-interactively-p 'interactive)
+              (message "Outside translations: %S"
+                       daselt-bind-outside-translations-alist)))
+        (message "Daselt: no remapped-keys bindlist found for the outside translations")))))
+
 ;;;; Mode
 (define-minor-mode daselt-mode
   "Daselt's minor mode.
@@ -641,6 +716,11 @@ resetting the keyboard layout as well."
                 ;; coordinates through it.
                 (daselt-configuration--restore-layout-data config)
 
+                ;; The StumpWM outside translations swap binding
+                ;; strings like C-g and C-x before the entries are
+                ;; applied; without them the quit switch is hijacked.
+                (daselt-mode-set-outside-translations)
+
                 ;; Quick-key variables before the entries: bindlist
                 ;; values reference them.
                 (daselt-mode--generate-quick-key-variables)
@@ -659,6 +739,9 @@ resetting the keyboard layout as well."
 
             ;; *** First run: full generation and import ***
             (daselt-mode--full-generation)
+
+            ;; The StumpWM outside translations (see the fast path).
+            (daselt-mode-set-outside-translations)
 
             ;; Quick-key variables: bindlist values reference them;
             ;; the layouts are defined now, so coordinates translate.
