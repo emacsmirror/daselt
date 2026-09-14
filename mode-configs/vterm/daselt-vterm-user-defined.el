@@ -1,3 +1,7 @@
+;;; daselt-vterm-user-defined.el --- User-defined Daselt commands for vterm  -*- lexical-binding: t; -*-
+
+(declare-function alias-edit-add "alias-edit")
+
 (defun daselt-vterm-add-alias ()
   ""
   (declare (ftype (function () t)))

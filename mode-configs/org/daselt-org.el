@@ -26,6 +26,14 @@
 ;;
 
 ;;; Code:
+
+(declare-function daselt-backward-up-list "daselt-ext")
+(declare-function org-todo "org")
+(declare-function org-insert-heading "org")
+(declare-function org-insert-todo-heading "org")
+(declare-function org-insert-heading-after-current "org")
+(declare-function sp-backward-up-sexp "smartparens")
+
 ;;;; Preamble
 (defun daselt-org-insert-superheading (&optional number)
   "Insert a heading one or several levels above the previous one.

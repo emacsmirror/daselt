@@ -17,10 +17,10 @@
  (("C-" . (4 0 2)) . #'abv-language-table-add-words-batch-finish)
  (("C-" . (4 0 3)) . #'abv-language-table-add-words-batch-exclude-line))
 
-;;;; abv-choose-minibuffer-map
-(abv-choose-minibuffer-map
+;;;; ei-choose-minibuffer-map
+(ei-choose-minibuffer-map
 ;;;;; Coordinates
 ;;;;;; C-
 ;;;;;;; C-4
 ;;;;;;;; C-4-0
- (("C-" . (4 0 2)) . #'abv-choose-action-for-current))
+ (("C-" . (4 0 2)) . #'ei-choose-actions))

@@ -27,6 +27,53 @@
 
 ;;; Code:
 
+;;;; Declarations for the Icicles library
+;; These tell the byte compiler about the Icicles variables and
+;; functions used below; they also make the `let'-bindings of the
+;; Icicles variables around `completing-read' dynamic, as intended.
+
+(defvar icicle-mode nil)
+(defvar icicle-current-TAB-method nil)
+(defvar icicle-TAB-completion-methods nil)
+(defvar icicle-apropos-complete-match-fn nil)
+(defvar icicle-S-TAB-completion-methods-alist nil)
+(defvar icicle-last-apropos-complete-match-fn nil)
+(defvar icicle-levenshtein-distance nil)
+(defvar icicle-completion-style-set nil)
+(defvar icicle-completion-style-sets nil)
+(defvar icicle-sort-orders-alist nil)
+(defvar icicle-inhibit-sort-p nil)
+(defvar icicle-change-sort-order-completion nil)
+(defvar icicle-alternative-sort-comparer nil)
+(defvar icicle-sort-comparer nil)
+(defvar icicle-last-sort-comparer nil)
+(defvar icicle-reverse-sort-p nil)
+(defvar icicle-incremental-completion nil)
+(defvar icicle-incremental-completion-p nil)
+(defvar icicle-expand-input-to-common-match nil)
+(defvar icicle-whole-candidate-as-text-prop-p nil)
+(defvar icicle-must-pass-after-match-predicate nil)
+(defvar icicle-show-Completions-initially-flag nil)
+(defvar icicle-default-value nil)
+(defvar icicle-default-in-prompt-format-function nil)
+
+(declare-function icicle-choose-completion "icicles-cmd2")
+(declare-function icicle-anychar-regexp "icicles-cmd1")
+(declare-function icicle-call-then-update-Completions "icicles-cmd1")
+(declare-function icicle-complete-again-update "icicles-cmd2")
+(declare-function icicle-current-sort-order "icicles-mode")
+(declare-function icicle-current-sort-functions "icicles-mode")
+(declare-function icicle-reverse-sort-order "icicles-mode")
+(declare-function icicle-upcase "icicles-fn")
+(declare-function icicle-propertize "icicles-fn")
+(declare-function icicle-msg-maybe-in-minibuffer "icicles-fn")
+(declare-function avy-goto-word-0 "avy")
+(defvar avy-all-windows nil)
+(defvar avy-goto-word-0-regexp nil)
+;; Bindlist variables created by applying the `icicles' bindlists.
+(defvar daselt-isearch-mode-map-bindlist nil)
+(defvar daselt-icicle-mode-map-bindlist nil)
+
 
 ;;;; Functions
 
@@ -45,11 +92,11 @@ in this directory that contain `customs' in their name."
                   (head (daselt-bind-head blist))
                   (body (if head (cdr blist) blist)))
              (if head
-                 (let ((bupsymb (intern (concat "daselt-" (symbol-name
+                 (let ((daselt-icicles--backup-sym (intern (concat "daselt-" (symbol-name
                                                            head)
                                                 "-backup"))))
-                   (unless (bound-and-true-p bupsymb)
-                     (setq bupsymb head))
+                   (unless (bound-and-true-p daselt-icicles--backup-sym)
+                     (setq daselt-icicles--backup-sym head))
                    (setopt--set
                     head
                     (append
@@ -72,12 +119,12 @@ in this directory that contain `customs' in their name."
                          (let* ((cust (eval (cdr bind)))
                                 (bindstr (daselt-bind-string bind t t))
                                 (bindkbd (kbd bindstr))
-                                (custbup (intern (concat "daselt-" (symbol-name
+                                (daselt-icicles--cust-backup (intern (concat "daselt-" (symbol-name
                                                                     cust)
                                                          "-backup"))))
-                           (if (bound-and-true-p custbup)
+                           (if (bound-and-true-p daselt-icicles--cust-backup)
                                (add-to-list cust bindkbd)
-                             (progn (set custbup cust)
+                             (progn (set daselt-icicles--cust-backup cust)
                                     (set cust (list bindkbd))))))
                        body))
              ))))
@@ -96,14 +143,14 @@ in this directory that contain `customs' in their name."
 					 (icilist (daselt-bind-head blist))
 					 (body (if icilist (cdr blist) blist)))
 				    (if icilist
-					(let ((bupsymb (intern (concat "daselt-" (symbol-name icilist) "-backup"))))
-					  (if (boundp bupsymb)
-					      (setopt--set icilist (symbol-value bupsymb))))
+					(let ((daselt-icicles--backup-sym (intern (concat "daselt-" (symbol-name icilist) "-backup"))))
+					  (if (boundp daselt-icicles--backup-sym)
+					      (setopt--set icilist (symbol-value daselt-icicles--backup-sym))))
 				      (mapcar (lambda (bind)
 						(let* ((cust (cdr bind))
-						       (custbup (intern (concat "daselt-" (symbol-name cust) "-backup"))))
-						  (if (boundp custbup)
-						      (setopt--set cust (symbol-value (symbol-value custbup))))))
+						       (daselt-icicles--cust-backup (intern (concat "daselt-" (symbol-name cust) "-backup"))))
+						  (if (boundp daselt-icicles--cust-backup)
+						      (setopt--set cust (symbol-value (symbol-value daselt-icicles--cust-backup))))))
 					      body))))))
    (lambda (filepath) (and (daselt-bind-bindlist-p filepath)
 			   (string-match-p "customs" (file-name-base filepath))))))
@@ -436,8 +483,14 @@ This cycles among all possible values of the option in the reverse order."
 (add-hook 'icicle-mode-hook
           (lambda ()
             (when icicle-mode
-              (daselt-bind-apply-bindlist daselt-isearch-mode-map-bindlist)
-              (daselt-bind-apply-bindlist daselt-icicle-mode-map-bindlist))))
+              ;; Icicle-mode rebuilds `icicle-mode-map' on every
+              ;; activation, so the bindlists are reapplied here.
+              ;; Guard each variable: the hook must keep working
+              ;; when a bindlist is not (yet) defined.
+              (when (bound-and-true-p daselt-isearch-mode-map-bindlist)
+                (daselt-bind-apply-bindlist daselt-isearch-mode-map-bindlist))
+              (when (bound-and-true-p daselt-icicle-mode-map-bindlist)
+                (daselt-bind-apply-bindlist daselt-icicle-mode-map-bindlist)))))
 
 ;;;; Provide
 (provide 'daselt-icicles)

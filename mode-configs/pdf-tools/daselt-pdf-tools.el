@@ -27,6 +27,14 @@
 
 ;;; Code:
 
+;; Bindlist variables created by applying the `pdf-tools' bindlists.
+
+(declare-function pdf-view-next-line-or-next-page "pdf-view")
+(declare-function pdf-view-previous-line-or-previous-page "pdf-view")
+(defvar daselt-pdf-history-minor-mode-map-bindlist nil)
+(defvar daselt-pdf-isearch-active-mode-map-bindlist nil)
+
+
 (defun daselt-pdf-view-scroll-chunk-up ()
   "Scroll up a chunk when reading a pdf."
   (interactive)

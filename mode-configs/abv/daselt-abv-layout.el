@@ -15,6 +15,10 @@
 
 ;;; Code:
 
+(declare-function daselt-bind-bindlist-p "daselt-bind")
+(declare-function daselt-bind--get-unique-layout-match "daselt-bind")
+
+
 
 (require 'abv-typed-layout)
 (require 'abv-language)
