@@ -928,9 +928,12 @@ Phase B scans the WHOLE valid 2-symbol space of the layout
 (root-placevals squared — roughly 40000 pairs) in ascending
 ergonomic cost, so any free pair anywhere on the keyboard
 (including all higher layers) is found, not only ring neighbors
-of the base.  The scan stops as soon as no unvisited prefix can
-beat the best pair found."
-  (let* ((rps (oref layout root-placevals))
+of the base.  The emoji layer (7) is excluded from both phases:
+emoji keys read as noise.  The scan stops as soon as no unvisited
+prefix can beat the best pair found."
+  (let* ((rps (cl-remove-if
+               (lambda (pv) (= 7 (car (car pv))))
+               (oref layout root-placevals)))
          ;; Phase A: mnemonic letter pairs of the root itself.
          (combos (daselt-abv--string-combinations root 2 2))
          (letter-pairs
