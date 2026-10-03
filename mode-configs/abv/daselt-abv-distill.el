@@ -210,12 +210,16 @@ morph sequence candidate variants."
   "Handle a collision where SEQ is already the distillate of ALREADY-DISTILLATE.
 
 Prompt the user for action. Return non-nil if distillation for SEQ should be
-skipped."
-  (let ((choice (read-char-choice
-                 (format "Sequence %s is already the distillate of %s. [q]uit, [a]nyway, [r]e-distill other? "
-                         seq already-distillate)
-                 '(?q ?a ?r)))
-        (skip-distillation nil))
+skipped.  In batch mode (see `noninteractive') no prompt is possible: the
+collision is accepted (the [a]nyway answer) so unattended
+`abv-add-words' batches never block."
+  (if noninteractive
+      nil
+    (let ((choice (read-char-choice
+                   (format "Sequence %s is already the distillate of %s. [q]uit, [a]nyway, [r]e-distill other? "
+                           seq already-distillate)
+                   '(?q ?a ?r)))
+          (skip-distillation nil))
     (pcase choice
       (?q (setq skip-distillation t)
           (user-error "Distillation aborted"))
@@ -252,7 +256,7 @@ skipped."
 
          (remhash already-distillate (oref table distillate))
          (remhash seq (oref caches reverse-distillate-cache)))))
-    skip-distillation))
+      skip-distillation)))
 
 
 (defun daselt-abv--find-distillate-candidate (rseq table layout

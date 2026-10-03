@@ -875,12 +875,12 @@ some letters (same string after `downcase'), and not be equal."
     -1))
 
 
-(defvar daselt-abv--variant-layer-order '(2 5 6 3 4 8)
+(defvar daselt-abv--variant-layer-order '(2 5 6 3 4 8 7)
   "Layers tried for letter variants, most letter-like first.
 The case-shift partner (2) comes first, then the Greek layers
-(5, 6), then the math layers (3, 4), then arrows (8).  The emoji
-layer (7) is deliberately absent: emoji keys read as noise even
-when everything else is taken.")
+(5, 6), then the math layers (3, 4), then arrows (8) and emoji
+(7) last: an emoji same-length variant still beats a longer
+key.")
 
 (cl-defmethod abv-typed-layout--variant-strings
   ((_layout daselt-abv-layout) string)
@@ -928,12 +928,10 @@ Phase B scans the WHOLE valid 2-symbol space of the layout
 (root-placevals squared — roughly 40000 pairs) in ascending
 ergonomic cost, so any free pair anywhere on the keyboard
 (including all higher layers) is found, not only ring neighbors
-of the base.  The emoji layer (7) is excluded from both phases:
-emoji keys read as noise.  The scan stops as soon as no unvisited
-prefix can beat the best pair found."
-  (let* ((rps (cl-remove-if
-               (lambda (pv) (= 7 (car (car pv))))
-               (oref layout root-placevals)))
+of the base; an emoji pair is acceptable when it keeps the key at
+two symbols.  The scan stops as soon as no unvisited prefix can
+beat the best pair found."
+  (let* ((rps (oref layout root-placevals))
          ;; Phase A: mnemonic letter pairs of the root itself.
          (combos (daselt-abv--string-combinations root 2 2))
          (letter-pairs
