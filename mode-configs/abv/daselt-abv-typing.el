@@ -271,7 +271,7 @@ STATUS-SYMBOL is an optional progress tracker used by `abv-run-in-background'."
                           (let ((freq (abv-layout-alist->hash rwf)))
                             (cl-sort (cl-remove-if-not
                                       (lambda (r)
-                                                      (or (and (<= 2 (length r) 3)
+                                                      (or (and (<= 1 (length r) 3)
                                                (abv-language-word-p lang r))
                                           (save-match-data
                                                           (string-match (rx string-start
@@ -285,7 +285,17 @@ STATUS-SYMBOL is an optional progress tracker used by `abv-run-in-background'."
                                                           r))))
                                       (mapcar #'car rwf))
                                      (lambda (a b)
-                                                     (let ((fa (gethash a freq 0)) (fb (gethash b freq 0)))
+                                       ;; One-letter words join the
+                                       ;; cue race penalized (log-2.0
+                                       ;; in the frequency score ≈
+                                       ;; a tenth of the raw count
+                                       ;; here): "and" claims the
+                                       ;; best single symbols before
+                                       ;; "a" does.
+                                       (let ((fa (/ (gethash a freq 0)
+                                                    (if (= 1 (length a)) 10.0 1)))
+                                             (fb (/ (gethash b freq 0)
+                                                    (if (= 1 (length b)) 10.0 1))))
                                          (> fa fb)))))))
            (rwf-hash (when (and (listp rwf) (> (length rwf) 0))
                        (abv-layout-alist->hash rwf)))
