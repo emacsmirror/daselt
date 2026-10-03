@@ -333,15 +333,20 @@ Return a real-valued score (higher is better)."
 (defun daselt-abv--letter-score (seq wobj)
   "Calculate the frequency-based letter score for SEQ using WOBJ.
 
-SEQ is a list of placevals. The score reflects the sum of inverse frequencies of
-the base letters of the coordinates, normalized by 100."
+SEQ is a list of placevals. The score is the sum of
+log-inverse frequencies of the base letters of the coordinates,
+divided by 20: a rare base letter makes a deep slightly more
+distinctive, but the LOG keeps the term a small tie-break.  The
+previous raw inverse-frequency sum reached ~20 for z/q/x and let
+leftover rare symbols outrank a word's OWN letters in the cue
+search (\"the\" landed on z while t/h/e were free)."
   (let ((lW (oref wobj letter-weights)))
     (apply #'+ (mapcar (lambda (pv)
                          (let* ((place (car pv))
                                 (base-letter (pcase-let ((`(,_l ,r ,c) place))
                                                (string-to-char (daselt-coords-binding `(1 ,r ,c)))))
                                 (freq (alist-get base-letter lW)))
-                           (if freq (/ (/ 1 freq) 100)
+                           (if freq (/ (- (log (max freq 1e-4))) 20)
                              0)))
                        seq))))
 
