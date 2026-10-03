@@ -899,11 +899,18 @@ For each position (rightmost first) the symbol's coordinate is
 looked up and every other layer's binding at the SAME row/column
 becomes a variant, ordered by `daselt-abv--variant-layer-order' —
 so \"hl\" claims \"hL\" or the Greek lookalike \"hΛ\" before any
-longer truncation is considered."
-  (message "DBG-VARMETHOD entered string=%S" string)
+longer truncation is considered.  Variants must be ASSIGNABLE
+symbols: bindings outside the layout's single-symbol placevals
+(separator signs like \"-\", multi-char bindings) are skipped —
+the placeval filters exclude them from generation, and the
+layer-variation here must not smuggle them back in."
   (when (and (stringp string) (<= 1 (length string) 6))
     (let ((daselt-abv--layout-match-cache
            (make-hash-table :test 'equal))
+          (assignable
+           (let ((ht (make-hash-table :test 'equal)))
+             (dolist (pv (oref _layout single-symbol-placevals) ht)
+               (puthash (cdr pv) t ht))))
           (out nil))
       (cl-loop for i from (1- (length string)) downto 0
                do (let* ((char (substring string i (1+ i)))
@@ -916,7 +923,8 @@ longer truncation is considered."
                                         (list L2 r c))))
                               (when (and (stringp bnd)
                                          (not (string= bnd char))
-                                         (= 1 (length bnd)))
+                                         (= 1 (length bnd))
+                                         (gethash bnd assignable))
                                 (push (concat (substring string 0 i)
                                               bnd
                                               (substring string (1+ i)))
