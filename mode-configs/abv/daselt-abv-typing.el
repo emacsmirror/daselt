@@ -875,6 +875,45 @@ some letters (same string after `downcase'), and not be equal."
     -1))
 
 
+(defvar daselt-abv--variant-layer-order '(2 5 6 3 4 8)
+  "Layers tried for letter variants, most letter-like first.
+The case-shift partner (2) comes first, then the Greek layers
+(5, 6), then the math layers (3, 4), then arrows (8).  The emoji
+layer (7) is deliberately absent: emoji keys read as noise even
+when everything else is taken.")
+
+(cl-defmethod abv-typed-layout--variant-strings
+  ((_layout daselt-abv-layout) string)
+  "Daselt method: same-position symbols of other layers.
+For each position (rightmost first) the symbol's coordinate is
+looked up and every other layer's binding at the SAME row/column
+becomes a variant, ordered by `daselt-abv--variant-layer-order' —
+so \"hl\" claims \"hL\" or the Greek lookalike \"hΛ\" before any
+longer truncation is considered."
+  (message "DBG-VARMETHOD entered string=%S" string)
+  (when (and (stringp string) (<= 1 (length string) 6))
+    (let ((daselt-abv--layout-match-cache
+           (make-hash-table :test 'equal))
+          (out nil))
+      (cl-loop for i from (1- (length string)) downto 0
+               do (let* ((char (substring string i (1+ i)))
+                         (pv (daselt-abv--unique-layout-match char)))
+                    (when pv
+                      (pcase-let ((`(,L ,r ,c) (car pv)))
+                        (dolist (L2 daselt-abv--variant-layer-order)
+                          (unless (= L2 L)
+                            (let ((bnd (daselt-coords-binding
+                                        (list L2 r c))))
+                              (when (and (stringp bnd)
+                                         (not (string= bnd char))
+                                         (= 1 (length bnd)))
+                                (push (concat (substring string 0 i)
+                                              bnd
+                                              (substring string (1+ i)))
+                                      out)))))))))
+      (nreverse out))))
+
+
 (defun daselt-abv--fresh-2symbol-candidate (root layout taken-p base-string)
   "Return a fresh free 2-symbol key string for ROOT, or nil.
 

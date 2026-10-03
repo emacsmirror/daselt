@@ -186,6 +186,28 @@ table over that layout."
     (puthash (or root "test") deep (oref graph root-table))
     (list table layout)))
 
+(ert-deftest daselt-abv-variant-strings-include-layers ()
+  "Letter variants include the same-position symbols of higher
+layers: \"hl\" varies l to its case partner L and the Greek
+lookalikes λ/Λ, rightmost position first, before anything else."
+  (let ((layout daselt-abv--default-layout))
+    (let ((vs (abv-typed-layout--variant-strings layout "hl")))
+      (should (member "hL" vs))
+      (should (member "hλ" vs))
+      (should (member "hΛ" vs))
+      ;; Rightmost flip leads.
+      (should (equal "hL" (car vs))))))
+
+(ert-deftest daselt-abv-variant-strings-order ()
+  "Every variant keeps the base length and differs in exactly one
+position; positions run right to left."
+  (let ((layout daselt-abv--default-layout))
+    (dolist (v (abv-typed-layout--variant-strings layout "hl"))
+      (should (= 2 (length v)))
+      (should (cl-position-if
+               (lambda (i) (/= (aref v i) (aref "hl" i)))
+               (number-sequence 0 1))))))
+
 (ert-deftest daselt-abv-embellished-case-variant-first ()
   "A free shift-layer case variant beats other ring variants.
 The base \"tt\" (deep of the root \"test\") is taken; \"tT\" is the
