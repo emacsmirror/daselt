@@ -1,4 +1,4 @@
-;;; daselt-abv.del --- Daselt's abv module  -*- lexical-binding: t; -*-
+;;; daselt-abv.el --- Daselt's abv module  -*- lexical-binding: t; -*-
 
 ;; Copyright (C) 2026  Alexander Praehauser
 
@@ -47,4 +47,4 @@
 (require 'daselt-abv-syntax-help)
 
 (provide 'daselt-abv)
-;;; daselt-abv.del ends here
+;;; daselt-abv.el ends here

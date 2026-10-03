@@ -1,4 +1,4 @@
-;;; daselt-abv-distill.del --- Daselt abv distillation algorithm  -*- lexical-binding: t; -*-
+;;; daselt-abv-distill.el --- Daselt abv distillation algorithm  -*- lexical-binding: t; -*-
 
 ;; Copyright (C) 2026  Alexander Praehauser
 
@@ -377,7 +377,8 @@ candidate \(see `daselt-abv--try-cands')."
       (when (and-let* ((abv-rich-morph-sequence-representable? rseq)
                        (comp-str (abv-rich-morph-sequence-composite-string rseq))
                        (seq (abv-rich-morph-sequence-morph-sequence rseq))
-                       (long-enough (>= (length comp-str) 3))))
+                       (long-enough (>= (length comp-str)
+                                        abv-language-table-min-word-length))))
         (setf (abv-rich-morph-sequence-representable? rseq) t)))
 
     ;; 2. Process all sequences in a single, globally sorted pass.
@@ -462,8 +463,15 @@ abbreviations in the sublingual table: the parent abbreviation remains
 authoritative for them. When RSEQS is non-nil, every rich sequence covered by
 the parent (see `abv-sublingual-table--filter-parent-rseqs') is removed before
 the rest reaches `cl-call-next-method'; dropped sequences are reported in the
-echo area. When nothing remains, distillation is skipped and the distillate of
-the first original sequence is returned, looked up via
+echo area. A covered sequence is dropped only when the parent (or TABLE
+itself) actually supplies a distillate for it: a parent word that was never
+distilled cannot donate one, and multi-word composition (see
+`daselt-abv--find-distillate-candidate') needs the component's distillate
+registered locally to distill the composed sequence at all. Such sequences are
+kept in the distillation set — they still never gain an abbreviation of their
+own, since binding is guarded by `abv-language-table-rebind-rseqs'. When
+nothing remains to distill, distillation is skipped and the distillate of the
+first original sequence is returned, looked up via
 `abv-language-table-get-distillate-sequence' and thus usually found in the
 parent. RSEQS nil (distill the whole table) is passed on unchanged, since
 whole-table runs rely on parent words having been removed from the table
@@ -471,8 +479,14 @@ beforehand."
   (let ((parent (oref table parent-language-table)))
     (if (or (null rseqs) (not (abv-language-table-p parent)))
         (apply #'cl-call-next-method table layout args)
-      (pcase-let ((`(,keep . ,drop)
-                   (abv-sublingual-table--filter-parent-rseqs rseqs parent)))
+      (let* ((split (abv-sublingual-table--filter-parent-rseqs rseqs parent))
+             (covered (cdr split))
+             (distilled-p
+              (lambda (rseq)
+                (abv-language-table-get-distillate-sequence
+                 table (abv-plain-sequence rseq))))
+             (drop (cl-remove-if-not distilled-p covered))
+             (keep (append (car split) (cl-remove-if distilled-p covered))))
         (when drop
           (message "Skipping distillation of %d sequence(s) covered by `%s'"
                    (length drop) (oref parent name)))
@@ -480,6 +494,7 @@ beforehand."
             (apply #'cl-call-next-method table layout
                    (plist-put (copy-sequence args) :rseqs keep))
           (message "All sequences covered by `%s'; nothing to distill"
+
                    (oref parent name))
           (abv-language-table-get-distillate-sequence table (car rseqs)))))))
 
@@ -534,7 +549,7 @@ explicit specialization to run before the generic one."
 ;;;; Search-ring helpers used by the embellished-sequence-string method
 
 ;; `my-one-hot' and `daselt-abv--make-search-rings' moved to
-;; `daselt-abv-typing.del' (next to their only caller): this module
+;; `daselt-abv-typing.el' (next to their only caller): this module
 ;; requires that one, not the other way around, so defining them
 ;; there keeps the ring search working even when only the typing
 ;; module is loaded.
@@ -546,4 +561,4 @@ explicit specialization to run before the generic one."
 
 
 (provide 'daselt-abv-distill)
-;;; daselt-abv-distill.del ends here
+;;; daselt-abv-distill.el ends here

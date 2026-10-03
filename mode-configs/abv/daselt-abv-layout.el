@@ -1,4 +1,4 @@
-;;; daselt-abv-layout.del --- Daselt abv layout class & helpers  -*- lexical-binding: t; -*-
+;;; daselt-abv-layout.el --- Daselt abv layout class & helpers  -*- lexical-binding: t; -*-
 
 ;; Copyright (C) 2026  Alexander Praehauser
 
@@ -294,6 +294,24 @@ of ROOT."
 
 
 
+(defvar daselt-abv--layout-match-cache nil
+  "Dynamic memo for `daselt-abv--unique-layout-match'.
+When bound to a hash table, batches of root typings share the
+expensive recursive layout walks instead of repeating them for
+every character of every candidate subsequence.")
+
+(defun daselt-abv--unique-layout-match (s)
+  "Memoizing wrapper around `daselt-bind--get-unique-layout-match'.
+Consult `daselt-abv--layout-match-cache' when it is a hash table;
+the keyboard layout cannot change while the dynamic binding is
+active."
+  (if (hash-table-p daselt-abv--layout-match-cache)
+      (or (gethash s daselt-abv--layout-match-cache)
+          (let ((pv (daselt-bind--get-unique-layout-match s)))
+            (puthash s pv daselt-abv--layout-match-cache)
+            pv))
+    (daselt-bind--get-unique-layout-match s)))
+
 (defun daselt-abv--string-combinations (string &optional min max)
   "Return sequences of indexed placevals for subsequences of STRING.
 
@@ -325,9 +343,9 @@ MIN and MAX bound the length of subsequences. MAX defaults to 2. This function
                              (daselt-base-powerlist chars nil max))))
     (cl-remove-if #'null
                   (mapcar (lambda (sub)
-                            (let ((res (mapcar (lambda (ch)
-                                                 (let* ((s (downcase (string ch)))
-                                                        (pv (daselt-bind--get-unique-layout-match s)))
+             (let ((res (mapcar (lambda (ch)
+                                                  (let* ((s (downcase (string ch)))
+                                                         (pv (daselt-abv--unique-layout-match s)))
                                                    (and pv (cons (cons s (gethash s first-idx 0)) pv))))
                                                sub)))
                               (unless (cl-member nil res) res)))
@@ -640,7 +658,7 @@ two placevals. Return nil if ROOT is not present."
   "Return the Daselt coordinate triple (LAYER ROW COL) for CHAR on LAYOUT.
 
 Returns nil when CHAR has no placeval on LAYOUT."
-  (when-let ((pv (abv-layout-char-placeval layout char)))
+  (when-let*((pv (abv-layout-char-placeval layout char)))
     (car pv)))
 
 (defun daselt-abv--coord-layer (coord)
@@ -663,4 +681,4 @@ The layer pairs are (1 . 2), (4 . 3), (5 . 6), (8 . 7); lower layers are 1, 4,
   (memq layer '(1 4 5 8)))
 
 (provide 'daselt-abv-layout)
-;;; daselt-abv-layout.del ends here
+;;; daselt-abv-layout.el ends here

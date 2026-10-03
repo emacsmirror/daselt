@@ -1,4 +1,4 @@
-;;; daselt-abv-syntax-help.del --- Daselt syntax-help specializations  -*- lexical-binding: t; -*-
+;;; daselt-abv-syntax-help.el --- Daselt syntax-help specializations  -*- lexical-binding: t; -*-
 
 ;; Copyright (C) 2026  Alexander Praehauser
 
@@ -210,7 +210,13 @@ core rows (where the row decoders are meaningless) are omitted."
 
 With FROM-TYPE nil, entries for every source type of
 `daselt-abv--conversion-method-table' are returned; a trigger
-character then appears once per source type that supports it."
+character then appears once per source type that supports it.
+Keys on higher layers carry their explicit affix from
+`daselt-abv--conversion-method-table'; first-layer keys carry a
+nil method — at expansion time the word's stored
+conversion-default, then the language's regex-matched conversion
+suffix, then the key's position affix apply (see
+`abv-syntax--effective-conversion-method')."
   (let ((from-types (or (and from-type (list from-type))
                         (daselt-abv-syntax-help--from-types))))
     (apply #'append
@@ -223,7 +229,11 @@ character then appears once per source type that supports it."
                         (method (and to
                                      (daselt-abv--conversion-method-from-coord
                                       from coord))))
-                   (and method (cons to method))))))
+                   (and to
+                        (assoc (cons from to)
+                               daselt-abv--conversion-method-table
+                               #'equal)
+                        (cons to method))))))
             from-types))))
 
 ;;;; Grid visualization
@@ -249,6 +259,19 @@ Entries' trigger strings are single characters here."
               (format "%s: %s" (car entry)
                       (abv-syntax-help-format-features (cdr entry)))))))
    groups))
+
+(defun daselt-abv-syntax-help--conversion-label (layout entry from-type)
+  "Return the grid label for a conversion ENTRY from FROM-TYPE.
+Explicit higher-layer affixes label themselves; first-layer keys
+label with \"default\" plus their position affix, which is the
+last-resort fallback at expansion time."
+  (let ((method (cdr (cdr entry))))
+    (or method
+        (let ((affix (abv-layout-position-affix-from-string
+                      layout (car entry) nil from-type)))
+          (if affix
+              (format "default (%s)" affix)
+            "default")))))
 
 (defun daselt-abv-syntax-help--draw (title sections)
   "Insert TITLE and grid SECTIONS into the current buffer.
@@ -323,13 +346,14 @@ position with the suffix selected for one source type at a time."
       (daselt-abv-syntax-help--draw
        (format "Conversion triggers from %s" from-type)
        (list
-        (cons (format "Conversions from %s" from-type)
-              (daselt-abv-syntax-help--entry-placevals
-               layout entries
-               (lambda (entry)
-                 (format "%s: %s → %s" (car entry)
-                         (or (cdr (cdr entry)) "")
-                         (symbol-name (car (cdr entry))))))))))))
+          (cons (format "Conversions from %s" from-type)
+                (daselt-abv-syntax-help--entry-placevals
+                 layout entries
+                 (lambda (entry)
+                   (format "%s: %s → %s" (car entry)
+                           (daselt-abv-syntax-help--conversion-label
+                            layout entry from-type)
+                           (symbol-name (car (cdr entry))))))))))))
 
 ;;;; Interactive commands
 
@@ -391,17 +415,18 @@ of the key grid."
   (let ((layout (daselt-abv-syntax-help--layout)))
     (if plain
         (abv-syntax-help-plain-conversion-legend layout from-type)
-      (daselt-abv-syntax-help--draw-temp
-       (format "Conversion triggers from %s" from-type)
-       (list
-        (cons (format "Conversions from %s" from-type)
-              (daselt-abv-syntax-help--entry-placevals
-               layout
-               (abv-layout-conversion-trigger-entries layout from-type)
-               (lambda (entry)
-                 (format "%s: %s → %s" (car entry)
-                         (or (cdr (cdr entry)) "")
-                         (symbol-name (car (cdr entry))))))))))))
+       (daselt-abv-syntax-help--draw-temp
+        (format "Conversion triggers from %s" from-type)
+        (list
+         (cons (format "Conversions from %s" from-type)
+               (daselt-abv-syntax-help--entry-placevals
+                layout
+                (abv-layout-conversion-trigger-entries layout from-type)
+                (lambda (entry)
+                  (format "%s: %s → %s" (car entry)
+                          (daselt-abv-syntax-help--conversion-label
+                           layout entry from-type)
+                          (symbol-name (car (cdr entry))))))))))))
 
 (provide 'daselt-abv-syntax-help)
-;;; daselt-abv-syntax-help.del ends here
+;;; daselt-abv-syntax-help.el ends here

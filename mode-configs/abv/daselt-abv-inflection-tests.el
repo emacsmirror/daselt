@@ -208,13 +208,95 @@
 The original implementation used `assq' on a table whose keys are
 cons cells; `assq' compares by `eq', which never matched a freshly
 consed pair.  It now compares with `equal', so decoding works."
-  ;; to-type is noun -> col=2; row=0; lower=layer 1; is "-ion".
+  ;; to-type is noun -> col=2; row=0; higher lower layer 8 -> "-ion".
   (should (equal "-ion"
-                 (daselt-abv--conversion-method-from-coord 'verb '(1 0 2)))))
+                 (daselt-abv--conversion-method-from-coord 'verb '(8 0 2)))))
+
+(ert-deftest daselt-abv-conversion-method-from-coord-first-layer-default ()
+  "First-layer keys request the word's stored conversion-default.
+With CONVERSION-DEFAULT non-nil it is returned verbatim, even a
+full word; without one nil is returned, so the expansion consults
+the language's regex-matched conversion suffix
+\(`abv-language-conversion-suffix-match') before the key's
+position affix \(`daselt-abv--position-affix-from-coord')."
+  ;; No stored default: first-layer keys decode no affix.
+  (should (null (daselt-abv--conversion-method-from-coord 'verb '(1 0 2))))
+  (should (null (daselt-abv--conversion-method-from-coord 'noun '(1 0 -2))))
+  ;; Stored default: first-layer keys return it, even a full word.
+  (should (equal "ramification"
+                 (daselt-abv--conversion-method-from-coord
+                  'verb '(1 0 2) "ramification")))
+  (should (equal "-ion"
+                 (daselt-abv--conversion-method-from-coord
+                  'verb '(1 0 2) "-ion")))
+  ;; Stored defaults do not override higher-layer explicit affixes.
+  (should (equal "-ment"
+                 (daselt-abv--conversion-method-from-coord
+                  'verb '(8 -1 2) "-ion"))))
+
+(ert-deftest daselt-abv-position-affix-from-coord ()
+  "Position affixes decode for every layer, including layer 1.
+`daselt-abv--position-affix-from-coord' ignores first-layer
+conversion-default semantics; it is the last-resort fallback."
+  ;; First-layer keys keep their position affix.
+  (should (equal "-ion"
+                 (daselt-abv--position-affix-from-coord 'verb '(1 0 2))))
+  (should (equal "-ic"
+                 (daselt-abv--position-affix-from-coord 'noun '(1 0 -1))))
+  ;; Higher layers decode as the conversion method does.
+  (should (equal "-ic"
+                 (daselt-abv--position-affix-from-coord 'noun '(5 0 -1))))
+  (should (equal "-less"
+                 (daselt-abv--position-affix-from-coord 'noun '(2 0 -1))))
+  ;; No word-type column and unknown from-type: no affix.
+  (should (null (daselt-abv--position-affix-from-coord 'verb '(2 0 0))))
+  (should (null (daselt-abv--position-affix-from-coord 'gerund '(1 0 2)))))
+
+(ert-deftest daselt-abv-effective-conversion-method-chain ()
+  "First-layer triggers resolve default > regex match > position affix.
+The first-layer adjective key \"o\" (row 0, col -1) yields the
+word's stored conversion-default when set, else the English
+regex-matched suffix (doctor -> -al), else its position affix
+\"-ic\"; higher-layer keys keep their explicit affix."
+  (require 'abv-english)
+  (skip-unless (and (boundp 'daselt-abv--default-layout)
+                    daselt-abv--default-layout))
+  (let* ((layout daselt-abv--default-layout)
+         (syntax (make-instance 'abv-syntax))
+         (language abv-english-default))
+    ;; postdoctor: noun, no stored default; its ending matches the
+    ;; doctor -> -al regex in `abv-english-conversion-methods'.
+    (abv-syntax-put-word syntax "postdoctor" 'noun)
+    (should (equal "-al"
+                   (abv-syntax--effective-conversion-method
+                    syntax "postdoctor" 'adjective layout "o" language)))
+    ;; A stored conversion-default wins over the regex match.
+    (abv-syntax-add-conversion-default syntax "postdoctor" 'adjective "-ary")
+    (should (equal "-ary"
+                   (abv-syntax--effective-conversion-method
+                    syntax "postdoctor" 'adjective layout "o" language)))
+    ;; No regex match and no default: the position affix applies.
+    (abv-syntax-put-word syntax "adopt" 'verb)
+    (should (equal "-ion"
+                   (abv-syntax--effective-conversion-method
+                    syntax "adopt" 'noun layout "t" language)))
+    ;; Higher-layer keys keep their explicit affix regardless.
+    (should (equal "-less"
+                   (abv-syntax--effective-conversion-method
+                    syntax "postdoctor" 'adjective layout "O" language)))))
+
+(ert-deftest daselt-abv-conversion-method-from-coord-higher-layers ()
+  "Higher-layer keys decode the default affixes by row and layer.
+Lower higher-layer 5 row 0 -> \"-ic\"; upper higher-layer 2
+row 0 -> \"-less\" for noun->adjective."
+  (should (equal "-ic"
+                 (daselt-abv--conversion-method-from-coord 'noun '(5 0 -1))))
+  (should (equal "-less"
+                 (daselt-abv--conversion-method-from-coord 'noun '(2 0 -1)))))
 
 (ert-deftest daselt-abv-conversion-method-from-coord-no-to-type ()
   "When coord has no word-type, returns nil."
-  (should (null (daselt-abv--conversion-method-from-coord 'verb '(1 0 0)))))
+  (should (null (daselt-abv--conversion-method-from-coord 'verb '(2 0 0)))))
 
 (ert-deftest daselt-abv-conversion-method-from-coord-unknown-from-type ()
   "Unknown from-type returns nil."

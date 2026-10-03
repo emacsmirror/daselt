@@ -1,4 +1,4 @@
-;;; daselt-abv-inflection.del --- Daselt abv inflection/word-type/conversion decoding  -*- lexical-binding: t; -*-
+;;; daselt-abv-inflection.el --- Daselt abv inflection/word-type/conversion decoding  -*- lexical-binding: t; -*-
 
 ;; Copyright (C) 2026  Alexander Praehauser
 
@@ -317,11 +317,25 @@ STRING is one character. Its position determines the word type."
 TO-TYPE) to suffixes. Each entry is a list of ((ROW LOWER/UPPER) . SUFFIX)
 pairs. ROW is -1, 0, or 1. LOWER/UPPER distinguishes lower vs upper layer in a
 Daselt layer pair. A suffix starting with '-' is appended to the word. A non-'-'
-suffix replaces the word entirely.")
+suffix replaces the word entirely.
 
-(defun daselt-abv--conversion-method-from-coord (from-type coord)
-        "Decode a conversion-method suffix from COORD given FROM-TYPE."
-        (let* ((row (daselt-abv--coord-row coord))
+The selectors apply to the higher layers only: keys on the first
+layer (layer 1) return the word's stored conversion-default for
+the target type when one is stored (see
+`daselt-abv--conversion-method-from-coord'); without one they
+return nil, and the expansion falls back to the language's
+regex-matched conversion suffix before using the key's affix from
+this table (see `abv-syntax--effective-conversion-method').")
+
+(defun daselt-abv--position-affix-from-coord (from-type coord)
+  "Decode the position-encoded affix from COORD given FROM-TYPE.
+Every key that supports a conversion returns the affix its row
+and lower/upper position within its layer pair encodes in
+`daselt-abv--conversion-method-table', regardless of layer.
+This ignores first-layer conversion-default semantics; it is the
+fallback used when neither a stored default nor a language
+regex-matched conversion suffix applies."
+  (let* ((row (daselt-abv--coord-row coord))
          (layer (daselt-abv--coord-layer coord))
          (to-type (daselt-abv--word-type-from-coord coord))
          (lower (daselt-abv--lower-layer-p layer))
@@ -333,25 +347,66 @@ suffix replaces the word entirely.")
              (lu-sym (if lower 'lower 'upper))
              (match (cl-find-if
                      (lambda (cell)
-                               (let* ((selector (car cell))
+                       (let* ((selector (car cell))
                               (entry-row (car selector))
                               (entry-lu (cadr selector)))
                          (and (= row entry-row)
                               (eq lu-sym entry-lu))))
                      methods)))
         (when match
-          (cdr match))))))(cl-defmethod abv-layout-conversion-method-from-string
-    ((layout daselt-abv-layout) string &optional _language from-type)
+          (cdr match))))))
+
+(defun daselt-abv--conversion-method-from-coord (from-type coord
+                                                  &optional conversion-default)
+        "Decode a conversion-method suffix from COORD given FROM-TYPE.
+Keys on the first layer (layer 1) request the word's stored
+conversion default: return CONVERSION-DEFAULT when non-nil and nil
+otherwise — the expansion then consults the language's
+regex-based conversion methods
+(`abv-language-conversion-suffix-match') before falling back to
+the key's position-encoded affix
+(`daselt-abv--position-affix-from-coord').  Keys on the higher
+layers decode their default affixes from
+`daselt-abv--conversion-method-table' by row and lower/upper
+position within their layer pair."
+  (let* ((layer (daselt-abv--coord-layer coord)))
+    (if (= layer 1)
+        conversion-default
+      (daselt-abv--position-affix-from-coord from-type coord))))
+
+(cl-defmethod abv-layout-conversion-method-from-string
+    ((layout daselt-abv-layout) string &optional _language from-type
+     conversion-default)
     "Decode a conversion-method suffix from STRING on a Daselt layout.
 
 STRING is a single character. FROM-TYPE is the source word type symbol (e.g.,
 `verb'). The character's coordinate determines both the target type and the
-conversion suffix."
+conversion suffix: on the first layer (layer 1) the word's stored conversion
+default (CONVERSION-DEFAULT, when non-nil) is returned; a first-layer key
+without a stored default returns nil, letting the caller fall back to the
+language's regex-matched conversion suffix and then the key's position affix
+(`abv-layout-position-affix-from-string').  Keys on the higher layers decode
+their suffix from `daselt-abv--conversion-method-table'."
     (let* ((chars (string-to-list (or string ""))))
     (when chars
       (let ((coord (daselt-abv--char-coord layout (car chars))))
         (when coord
-          (daselt-abv--conversion-method-from-coord from-type coord))))))
+          (daselt-abv--conversion-method-from-coord
+           from-type coord conversion-default))))))
+
+(cl-defmethod abv-layout-position-affix-from-string
+    ((layout daselt-abv-layout) string &optional _language from-type)
+  "Decode the position-encoded affix from STRING on a Daselt layout.
+STRING is a single character; its coordinate's row and lower/upper
+position within the layer pair select the affix from
+`daselt-abv--conversion-method-table'.  Unlike
+`abv-layout-conversion-method-from-string' this returns the
+position affix for every key, including first-layer keys."
+  (let* ((chars (string-to-list (or string ""))))
+    (when chars
+      (let ((coord (daselt-abv--char-coord layout (car chars))))
+        (when coord
+          (daselt-abv--position-affix-from-coord from-type coord))))))
 
 (provide 'daselt-abv-inflection)
-;;; daselt-abv-inflection.del ends here
+;;; daselt-abv-inflection.el ends here

@@ -168,6 +168,29 @@ Skip when the Daselt keyboard environment is unavailable."
     (should (< 0 (length
                   (abv-layout-conversion-trigger-entries layout nil))))))
 
+(ert-deftest daselt-abv-syntax-help-conversion-first-layer-entries ()
+  "First-layer conversion triggers carry a nil method.
+They resolve at expansion time to the word's stored
+conversion-default, the language's regex-matched conversion
+suffix, or the key's position affix, so the entry itself carries
+no method while its position affix remains decodable."
+  (daselt-abv-syntax-help--with-layout layout
+    (let ((entries (abv-layout-conversion-trigger-entries layout 'noun))
+          (first-layer nil))
+      (should (< 0 (length entries)))
+      (dolist (entry entries)
+        (let* ((info (cdr entry))
+               (method (cdr info))
+               (coord (car (abv-layout-char-placeval
+                            layout (string-to-char (car entry))))))
+          (when (and (member (car info) '(verb adjective adverb))
+                     (= 1 (daselt-abv--coord-layer coord)))
+            (should (null method))
+            (should (abv-layout-position-affix-from-string
+                     layout (car entry) nil 'noun))
+            (push entry first-layer))))
+      (should first-layer))))
+
 ;;;; Grid visualization
 
 (ert-deftest daselt-abv-syntax-help-draw-inflection-grid ()

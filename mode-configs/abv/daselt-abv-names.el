@@ -1,4 +1,4 @@
-;;; daselt-abv-names.del --- Daselt abv name/macro/formula addition  -*- lexical-binding: t; -*-
+;;; daselt-abv-names.el --- Daselt abv name/macro/formula addition  -*- lexical-binding: t; -*-
 
 ;; Copyright (C) 2026  Alexander Praehauser
 
@@ -126,4 +126,4 @@ Generate a coordinate key for FORMULA-STRING and add to TABLE."
     free-key))
 
 (provide 'daselt-abv-names)
-;;; daselt-abv-names.del ends here
+;;; daselt-abv-names.el ends here

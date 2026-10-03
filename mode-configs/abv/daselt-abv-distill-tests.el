@@ -163,8 +163,233 @@ the table is populated enough to proceed)."
   "The embellished-sequence-string generic is fboundp and dispatches."
   (should (fboundp 'abv-typed-layout-embellished-sequence-string)))
 
+(defun daselt-abv-distill-tests--emb-table (deep &optional root)
+  "Return (TABLE LAYOUT) for embellisher tests.
+LAYOUT is a fresh `daselt-abv-layout' with the default layout's
+placevals; its graph's root-table maps the root ROOT (default
+\"test\") to DEEP (a list of coordinates).  TABLE is a language
+table over that layout."
+  (let* ((lang (make-instance 'abv-language
+                              :name "embtest"
+                              :script (make-instance 'abv-script)
+                              :morphs (make-instance 'abv-morph-data)))
+         (graph (make-instance 'abv-typing-graph))
+         (layout (make-instance
+                  'daselt-abv-layout
+                  :root-placevals
+                  (oref daselt-abv--default-layout root-placevals)
+                  :typing-graphs (list (cons "embtest" graph))))
+         (table (make-instance 'abv-language-table
+                               :name "embtest-table"
+                               :language lang
+                               :obarray (obarray-make))))
+    (puthash (or root "test") deep (oref graph root-table))
+    (list table layout)))
+
+(ert-deftest daselt-abv-embellished-case-variant-first ()
+  "A free shift-layer case variant beats other ring variants.
+The base \"tt\" (deep of the root \"test\") is taken; \"tT\" is the
+rightmost-flip case variant and must win over ergonomically cheaper
+non-case variants like \"dt\".  This is also the regression test for
+the ergonomic-cost crash (wrong-type-argument listp) that silently
+diverted every embellished key into the numbered fallback."
+  (pcase-let ((`(,table ,layout)
+               (daselt-abv-distill-tests--emb-table
+                '((1 0 2) (1 0 2)))))   ; t t
+    (should (equal "tT"
+                   (abv-typed-layout-embellished-sequence-string
+                    '(("test" . root)) layout table
+                    :taken-strings '("tt"))))))
+
+(ert-deftest daselt-abv-embellished-case-variant-then-other-flip ()
+  "With the rightmost case flip also taken, the left flip follows."
+  (pcase-let ((`(,table ,layout)
+               (daselt-abv-distill-tests--emb-table
+                '((1 0 2) (1 0 2)))))
+    (should (equal "Tt"
+                   (abv-typed-layout-embellished-sequence-string
+                    '(("test" . root)) layout table
+                    :taken-strings '("tt" "tT"))))))
+
+(ert-deftest daselt-abv-embellished-exhausted-cases-then-fresh-2symbol ()
+  "Once the case variants are used up, a FRESH 2-symbol
+combination of the root's own letters wins: \"te\" for the root
+\"test\" whose base \"tt\" collided."
+  (pcase-let ((`(,table ,layout)
+               (daselt-abv-distill-tests--emb-table
+                '((1 0 2) (1 0 2)))))
+    (should (equal "te"
+                   (abv-typed-layout-embellished-sequence-string
+                    '(("test" . root)) layout table
+                    :taken-strings '("tt" "tT" "Tt"))))))
+
+(ert-deftest daselt-abv-fresh-2symbol-letter-pairs-first ()
+  "Phase A of the fresh 2-symbol search prefers the most
+prefix-like free letter pair of the root's own spelling."
+  (let* ((layout daselt-abv--default-layout)
+         (taken (let ((ht (make-hash-table :test 'equal)))
+                  (dolist (s '("tt" "te" "ts" "tT" "Tt" "et" "st"))
+                    (puthash s t ht))
+                  ht))
+         (taken-p (lambda (s) (gethash s taken))))
+    ;; All in-order pairs of "test" except "es" are taken.
+    (should (equal "es"
+                   (daselt-abv--fresh-2symbol-candidate
+                    "test" layout taken-p "tt")))))
+
+(ert-deftest daselt-abv-fresh-2symbol-whole-space-fallback ()
+  "When every letter pair of the root is taken, phase B scans the
+whole 2-symbol space in ergonomic order and returns the cheapest
+free pair (a 2-char non-root-letter string, never the base)."
+  (let* ((layout daselt-abv--default-layout)
+         (letter-pairs
+          (delq nil
+                (mapcar (lambda (combo)
+                          (mapconcat (lambda (elt) (cddr elt)) combo))
+                        (daselt-abv--string-combinations "test" 2 2))))
+         (taken (let ((ht (make-hash-table :test 'equal)))
+                  (dolist (s (cons "tt" letter-pairs))
+                    (puthash s t ht))
+                  ht))
+         (taken-p (lambda (s) (gethash s taken)))
+         (res (daselt-abv--fresh-2symbol-candidate
+               "test" layout taken-p "tt")))
+    (should (and (stringp res) (= 2 (length res))))
+    (should-not (member res letter-pairs))
+    ;; Free for the taken predicate and not the base.
+    (should-not (funcall taken-p res))
+    (should-not (string= res "tt"))))
+
+(ert-deftest daselt-abv-embellished-mnemonic-3symbol-fallback ()
+  "Deep-collision losers truncate to a richer mnemonic only as the
+LAST resort: the root \"form\" with a colliding deep \"om\" first
+exhausts the case variants, the fresh 2-symbol letter pairs AND
+the whole free 2-symbol space (every 2-char string over the
+root placevals is taken here); only then a 3-symbol combination
+of its own letters wins (\"for\" ahead of \"fom\")."
+  (pcase-let ((`(,table ,layout)
+               (daselt-abv-distill-tests--emb-table
+                '((1 0 -1) (1 1 2)) "form")))   ; o m
+    ;; Everything 2 chars long is taken.
+    (let* ((rps (oref layout root-placevals))
+           (taken (make-hash-table :test 'equal)))
+      (dolist (a rps)
+        (dolist (b rps)
+          (puthash (concat (cdr a) (cdr b)) t taken)))
+      (should (equal "for"
+                     (abv-typed-layout-embellished-sequence-string
+                      '(("form" . root)) layout table
+                      :taken-strings taken)))
+      (puthash "for" t taken)
+      (should (equal "fom"
+                     (abv-typed-layout-embellished-sequence-string
+                      '(("form" . root)) layout table
+                      :taken-strings taken))))))
+
+(ert-deftest daselt-abv-embellished-mnemonic-only-single-root ()
+  "Multi-morph sequences skip the 3-symbol mnemonic fallback."
+  (pcase-let ((`(,table ,layout)
+               (daselt-abv-distill-tests--emb-table
+                '((1 0 -1) (1 1 2)))))
+    ;; No case variant of "om" is free and no single root exists:
+    ;; the result must NOT be a 3-letter mnemonic of "form".
+    (let ((res (abv-typed-layout-embellished-sequence-string
+                '(("form" . root) ("er" . suffix)) layout table
+                :taken-strings '("om" "oM" "Om"))))
+      (should-not (member res '("for" "fom" "frm" "orm"))))))
+
+(ert-deftest daselt-abv-case-variant-p ()
+  "`daselt-abv--case-variant-p' recognizes pure case differences."
+  (should (daselt-abv--case-variant-p "tT" "tt"))
+  (should (daselt-abv--case-variant-p "Tt" "tt"))
+  (should (daselt-abv--case-variant-p "Jc" "jC"))
+  (should-not (daselt-abv--case-variant-p "tt" "tt"))
+  (should-not (daselt-abv--case-variant-p "dt" "tt"))
+  (should-not (daselt-abv--case-variant-p "t" "tt"))
+  (should-not (daselt-abv--case-variant-p "τt" "tt")))
+
 
 ;;;; Same-word distillate-collision guard
+
+;;;; Sublingual parent-coverage filtering in `abv-distill'
+
+(defun daselt-abv-distill-tests--sub-table (parent-expansions distillates)
+  "Return a sublingual table over a parent with PARENT-EXPANSIONS.
+PARENT-EXPANSIONS is a list of strings bound in the parent's
+obarray; DISTILLATES is a list of (SEQ . POSITIONS) entries put
+into the parent's distillate hash.  Return the sublingual table."
+  (let* ((lang (make-instance 'abv-language
+                              :name "test-english"
+                              :script (make-instance 'abv-script)
+                              :morphs (make-instance 'abv-morph-data)))
+         (parent (make-instance 'abv-language-table
+                                :name "english-table"
+                                :language lang
+                                :obarray (obarray-make))))
+    (when (slot-exists-p parent 'hidden-obarray)
+      (oset parent hidden-obarray (obarray-make)))
+    (dolist (exp parent-expansions)
+      (set (intern "k" (oref parent obarray)) exp))
+    (pcase-dolist (`(,seq . ,positions) distillates)
+      (puthash seq positions (oref parent distillate)))
+    (let ((sub (make-instance 'abv-sublingual-table
+                              :name "math-table"
+                              :parent-language-table parent
+                              :obarray (obarray-make))))
+      (when (slot-exists-p sub 'hidden-obarray)
+        (oset sub hidden-obarray (obarray-make)))
+      sub)))
+
+(ert-deftest daselt-abv-distill-keeps-covered-word-without-distillate ()
+  "A parent-covered sequence without a parent distillate is distilled.
+Multi-word composition needs the component's distillate registered in
+the sublingual table (the parent word may exist there without ever
+having been distilled).  Such sequences must reach the Daselt
+distiller; only sequences whose distillate the parent actually
+supplies are dropped by the parent-coverage filter."
+  (let* ((sub (daselt-abv-distill-tests--sub-table '("finiteness") nil))
+         (rseq (make-abv-rich-morph-sequence
+                :morph-sequence `((fini . root) ("[ie]?t[e]?" . suffix)
+                                  ("[n]?ess" . suffix))
+                :abstraction `((fini . root) ("[ie]?t[e]?" . suffix)
+                               ("[n]?ess" . suffix))
+                :composite-string "finiteness"))
+         (seen nil))
+    (cl-letf (((symbol-function 'daselt-abv--distill-helper)
+               (lambda (_table _layout &rest keys)
+                 (let ((rseqs (plist-get keys :rseqs)))
+                   (setq seen (mapcar #'abv-rich-morph-sequence-composite-string
+                                      rseqs)))
+                 'done)))
+      (abv-distill sub daselt-abv--default-layout
+                   :sync t :rseqs (list rseq))
+      (should (equal seen '("finiteness"))))))
+
+(ert-deftest daselt-abv-distill-drops-covered-word-with-distillate ()
+  "A parent-covered sequence with a parent distillate is not distilled.
+The parent abbreviation stays authoritative: the sequence is dropped
+and the parent's distillate is returned instead of running the
+Daselt distiller."
+  (let* ((seq `((fini . root) ("[ie]?t[e]?" . suffix) ("[n]?ess" . suffix)))
+         (sub (daselt-abv-distill-tests--sub-table
+               '("finiteness" "finiteness")
+               (list (cons seq '(0 1 2)))))
+         (rseq (make-abv-rich-morph-sequence
+                :morph-sequence seq
+                :abstraction seq
+                :composite-string "finiteness"))
+         (seen nil))
+    (cl-letf (((symbol-function 'daselt-abv--distill-helper)
+               (lambda (_table _layout &rest keys)
+                 (let ((rseqs (plist-get keys :rseqs)))
+                   (setq seen (mapcar #'abv-rich-morph-sequence-composite-string
+                                      rseqs)))
+                 'done)))
+      (let ((result (abv-distill sub daselt-abv--default-layout
+                                 :sync t :rseqs (list rseq))))
+        ;; The Daselt distiller never runs for the dropped sequence.
+        (should (null seen))
+        (should (equal result seq))))))
 
 (ert-deftest daselt-abv-same-word-variant-p ()
   "Hyphenated and un-separated spellings of one compound match.

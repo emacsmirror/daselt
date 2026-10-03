@@ -1,4 +1,4 @@
-;;; daselt-abv-ergonomics.del --- Daselt abv scoring (ergonomic, availability, mnemonic)  -*- lexical-binding: t; -*-
+;;; daselt-abv-ergonomics.el --- Daselt abv scoring (ergonomic, availability, mnemonic)  -*- lexical-binding: t; -*-
 
 ;; Copyright (C) 2026  Alexander Praehauser
 
@@ -190,7 +190,9 @@ penalizes reuse of the exact same deep structure already present in LAYOUT's
 root-table.
 
 The current implementation adds +0.1 if the starting coordinate has an available
-upper-layer pair and subtracts 0.05 for each existing mapping equal to SEQ."
+upper-layer pair and subtracts 0.05 for each existing mapping equal to SEQ.
+The penalty stays mild: a shared ergonomic letter pair still beats a fresh
+awkward one, and a large penalty flips close calls toward odd fresh pairs."
   (let* ((coord1 (car (car seq)))
          (L (nth 0 coord1)) (r (nth 1 coord1)) (c (nth 2 coord1))
          (pairs (or (and (slot-exists-p layout 'layer-pairs)
@@ -207,9 +209,21 @@ upper-layer pair and subtracts 0.05 for each existing mapping equal to SEQ."
          (upper (cdr (assoc L pairs)))
          (pairedp (and upper
                        (assoc (list upper r c) (oref layout root-placevals) #'equal)))
-         (deep seq)
-         (cnt 0))
-    (maphash (lambda (_k v) (when (equal v deep) (setq cnt (1+ cnt)))) table)
+          (deep seq)
+          (cnt (if daselt-abv--root-reverse-index
+                    ;; Fast path: the reverse index buckets table
+                    ;; entries by their plain value, so its bucket for
+                    ;; DEEP holds exactly the entries the scan below
+                    ;; would count (root-table values are coordinate
+                    ;; lists, `equal' to DEEP only in the degenerate
+                    ;; case of stored placeval sequences).  This avoids
+                    ;; a full table scan per candidate.
+                    (length (gethash deep daselt-abv--root-reverse-index nil))
+                  (let ((n 0))
+                    (maphash (lambda (_k v) (when (equal v deep)
+                                              (setq n (1+ n))))
+                             table)
+                    n))))
     (+ (if pairedp 0.1 0.0) (* -0.05 cnt))))
 
 ;;;; Collision avoidance via shared-affix penalty
@@ -276,13 +290,38 @@ Return a real-valued score (higher is better)."
                                          (number-sequence 0 (1- (length indices))))))
          ;; strong bonus for first element at index 0
          (start-bonus (if (and indices (= (car indices) 0)) 2.0 0.0))
-         ;; rarity term: use -log(freq) with floor for unknowns
+         ;; rarity term: use -log(freq) with floor for unknowns.
+         ;; Only credit rarity when the placeval's binding actually
+         ;; IS the root letter: an embellished ring variant (swapped
+         ;; to another symbol) must not inherit the header letter's
+         ;; rarity bonus — otherwise odd fresh pairs outscore the
+         ;; root's own letters.
          (rarity-term (if (not use-freq)
                           0.0
                         (cl-loop for elt in indexed-seq
                                  for letter = (car (car elt))
-                                 for freq = (or (and freq-h (gethash letter freq-h))
-                                                0.0005)
+                                 ;; ELT is ((LETTER . INDEX) . PLACEVAL)
+                                 ;; and PLACEVAL is (COORD . BINDING).
+                                 ;; LETTER may be a string (layout
+                                 ;; match) or a character.
+                                 for binding = (cdr (cdr elt))
+                                 for match = (and (stringp binding)
+                                                  (= 1 (length binding))
+                                                  (cond
+                                                   ((stringp letter)
+                                                    (string= (downcase binding)
+                                                             (downcase letter)))
+                                                   ((integerp letter)
+                                                    (= (aref (downcase binding) 0)
+                                                       (downcase letter)))))
+                                 for freq = (and match
+                                                 (or (and freq-h
+                                                          (gethash (if (integerp letter)
+                                                                       letter
+                                                                     (aref letter 0))
+                                                                   freq-h))
+                                                     0.0005))
+                                 when match
                                  sum (- (log (max freq 1e-6)))))))
     ;; Calibrate: rarity should usually outweigh start-bonus when a rare
     ;; first letter like q/x/j competes with a frequent first letter, so
@@ -370,11 +409,39 @@ another graph, e.g. the parent language's."
     (dolist (tt (delq nil (and taken-tables (ensure-list taken-tables))))
       (when (hash-table-p tt)
         (maphash (lambda (k v)
-                   (let ((coords (daselt-abv--value-coords v)))
-                     (when coords
-                       (puthash coords (cons k (gethash coords idx nil)) idx))))
-                 tt)))
+                    (let ((coords (daselt-abv--value-coords v)))
+                      (when coords
+                        (puthash coords (cons k (gethash coords idx nil)) idx))))
+                  tt)))
     idx))
+
+(defvar daselt-abv--root-reverse-index-owner nil
+  "Owner of the current `daselt-abv--root-reverse-index' binding.
+A cons (TABLE . TAKEN-TABLES) naming the tables the index was
+built from, compared by identity, so an index can be reused for
+consecutive root typings on the same tables.")
+
+(defmacro daselt-abv--with-taken-reverse-index (table taken-tables &rest body)
+  "Run BODY with `daselt-abv--root-reverse-index' covering TABLE.
+TAKEN-TABLES are additional root tables whose entries count as
+occupied.  When the variable already indexes the same TABLE (by
+identity) and TAKEN-TABLES, the existing index is reused instead
+of being rebuilt; `abv-typed-layout-type-root' maintains it
+incrementally, so wrapping a loop of root typings in this form
+builds the index once per batch rather than once per root."
+  (declare (indent 2) (debug (form form body)))
+  `(let ((--daselt-abv--tri-table ,table)
+         (--daselt-abv--tri-taken (and ,taken-tables (ensure-list ,taken-tables))))
+     (if (and daselt-abv--root-reverse-index
+              (equal daselt-abv--root-reverse-index-owner
+                     (cons --daselt-abv--tri-table --daselt-abv--tri-taken)))
+         (progn ,@body)
+       (let ((daselt-abv--root-reverse-index
+              (daselt-abv--build-taken-reverse-index
+               --daselt-abv--tri-table --daselt-abv--tri-taken))
+             (daselt-abv--root-reverse-index-owner
+              (cons --daselt-abv--tri-table --daselt-abv--tri-taken)))
+         ,@body))))
 
 (defun daselt-abv--value-free-p (coords table &optional overcount)
   "Return non-nil if COORDS are not present as a value in TABLE.
@@ -456,4 +523,4 @@ CUE-TABLE entries are always checked for strict uniqueness."
     (car (cl-sort scored #'> :key #'cdr))))
 
 (provide 'daselt-abv-ergonomics)
-;;; daselt-abv-ergonomics.del ends here
+;;; daselt-abv-ergonomics.el ends here

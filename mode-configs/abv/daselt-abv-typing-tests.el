@@ -308,5 +308,106 @@ strings came out empty and typing keys were skipped."
                        (abv-typed-layout-morph-sequence-string
                         '(("fini" . root) ("te" . suffix)) layout slang))))))
 
+;;;; Typing under the language abstraction
+
+(ert-deftest daselt-abv-set-morph-typings-uses-abstraction ()
+  "Incremental typings are stored under the language abstraction.
+Distillates can carry concrete forms (e.g. \"serve\") whose
+abstraction (\"serv\") is what lookups query; storing the raw form
+would leave the morph untypeable."
+  (let* ((lang (make-instance 'abv-language
+                               :name "abstest"
+                               :script (make-instance 'abv-script)
+                               :morphs (make-instance 'abv-morph-data)))
+         (layout daselt-abv--default-layout)
+         (graph (make-instance 'abv-typing-graph :abv-language lang))
+         (orig-fn (symbol-function 'abv-language-abstraction)))
+    (object-add-to-list layout 'typing-graphs
+                         (cons "abstest" graph))
+    (unwind-protect
+        (progn
+          (fset 'abv-language-abstraction
+                (lambda (morph _language)
+                  (pcase (car morph)
+                    ("serve" "serv")
+                    (_ nil))))
+          (daselt-abv-set-morph-typings
+           layout '(("other" . 1)) lang
+           (list '("serve" . root)) nil t)
+          ;; The root table is keyed by the abstraction.
+          (should (gethash "serv" (oref graph root-table)))
+          (should-not (gethash "serve" (oref graph root-table)))
+          ;; The lookup through the concrete form resolves.
+          (should-not (string-empty-p
+                       (abv-typed-layout-morph-typing-string
+                        '("serve" . root) layout lang))))
+      (fset 'abv-language-abstraction orig-fn))))
+
+(ert-deftest daselt-abv-set-morph-typings-raw-form-fallback ()
+  "Morphs without an abstraction are typed under their raw form."
+  (let* ((lang (make-instance 'abv-language
+                               :name "abstest2"
+                               :script (make-instance 'abv-script)
+                               :morphs (make-instance 'abv-morph-data)))
+         (layout daselt-abv--default-layout)
+         (graph (make-instance 'abv-typing-graph :abv-language lang))
+         (orig-fn (symbol-function 'abv-language-abstraction)))
+    (object-add-to-list layout 'typing-graphs
+                         (cons "abstest2" graph))
+    (unwind-protect
+        (progn
+          (fset 'abv-language-abstraction (lambda (&rest _) nil))
+          (daselt-abv-set-morph-typings
+           layout '(("other" . 1)) lang
+           (list '("plor" . root)) nil t)
+          (should (gethash "plor" (oref graph root-table)))
+          (should-not (string-empty-p
+                       (abv-typed-layout-morph-typing-string
+                        '("plor" . root) layout lang))))
+      (fset 'abv-language-abstraction orig-fn))))
+
+;;;; Cue promotion includes two-letter words
+
+;;;; Deep reuse before embellishment
+
+(ert-deftest daselt-abv-set-typings-cues-include-two-letter ()
+  "The cue phase promotes frequent TWO-letter words alongside
+three-letter words, in frequency order."
+  (let* ((lang (make-instance 'abv-language
+                               :name "cue2"
+                               :script (make-instance 'abv-script)
+                               :morphs (make-instance 'abv-morph-data
+                                                      :roots '("of" "the"))))
+         (layout daselt-abv--default-layout)
+         (graph (make-instance 'abv-typing-graph :abv-language lang))
+         (stats (make-instance 'abv-corpus-language-statistics
+                               :language lang
+                               :root-frequency nil
+                               :root-word-frequency
+                               '(("of" . 5000) ("the" . 4000)
+                                 ("cat" . 100) ("ofx" . 50)))))
+    (object-add-to-list layout 'typing-graphs
+                         (cons "cue2" graph))
+    (unwind-protect
+        (let ((daselt-abv-untyped nil))
+          ;; The cue filter tests length and word-p; the system
+          ;; dictionary must not decide which words count.
+          (cl-letf (((symbol-function 'abv-language-word-p)
+                     (lambda (_lang word)
+                       (member word '("of" "the" "cat")))))
+            (daselt-abv--set-typings-helper layout stats nil graph))
+          ;; All three qualify as cue words; two-letter "of" is
+          ;; the most frequent and must have been promoted.
+          (should (gethash "of" (oref graph cue-table)))
+          (should (gethash "the" (oref graph cue-table)))
+          (should (gethash "cat" (oref graph cue-table)))
+          ;; "ofx" is not a dictionary word of length 2-3.
+          (should-not (gethash "ofx" (oref graph cue-table))))
+      ;; Clean up the graph registration so other tests on the
+      ;; shared default layout are not affected.
+      (setf (slot-value layout 'typing-graphs)
+            (cl-remove-if (lambda (g) (string= (car g) "cue2"))
+                          (slot-value layout 'typing-graphs))))))
+
 (provide 'daselt-abv-typing-tests)
 ;;; daselt-abv-typing-tests.el ends here
