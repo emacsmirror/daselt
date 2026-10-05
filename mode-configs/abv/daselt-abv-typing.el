@@ -200,7 +200,7 @@ typings avoid coordinates already used by the parent graph."
 (cl-defmethod abv-set-typings ((layout daselt-abv-layout)
                                (stats abv-corpus-language-statistics)
                                &key parse-data graph (sync t) (reset t)
-                               language morphs &allow-other-keys)
+                               language morphs table &allow-other-keys)
   "Build a morph-sign-graph from STATS and add it to LAYOUT.
 
 PARSE-DATA is an optional `abv-parse-data' instance; if provided, separators
@@ -237,21 +237,34 @@ Otherwise perform the full Daselt graph build."
                           old-graph))))
            (parse-data (or parse-data
                            (oref abv-collection-current parse-data))))
-      (if sync
-          (daselt-abv--set-typings-helper
-           layout stats parse-data graph nil reset)
-        (eval `(progn
-                 (defvar ,status-symbol nil
-                   ,(format "Progress for graph %s and language %s."
-                            (oref layout name) lname))
-                 (abv-run-in-background
-                     ,status-symbol
-                   (daselt-abv--set-typings-helper
-                    ,layout ,stats ,parse-data
-                    ,status-symbol ,graph ,reset))))))))
+      ;; The owning table (for staged one-letter cue words);
+      ;; derived from the current collection when not given.
+      (let ((table (or table
+                       (and (boundp 'abv-collection-current)
+                            abv-collection-current
+                            (cl-find-if
+                             (lambda (tb)
+                               (and (slot-exists-p tb 'language)
+                                    (slot-boundp tb 'language)
+                                    (equal (oref tb language)
+                                           (oref stats language))))
+                             (oref abv-collection-current tables))))))
+        (if sync
+            (daselt-abv--set-typings-helper
+             layout stats parse-data graph nil reset table)
+          (eval `(progn
+                   (defvar ,status-symbol nil
+                     ,(format "Progress for graph %s and language %s."
+                              (oref layout name) lname))
+                   (abv-run-in-background
+                       ,status-symbol
+                     (daselt-abv--set-typings-helper
+                      ,layout ,stats ,parse-data
+                      ,status-symbol ,graph ,reset ,table)))))))))
 
 (defun daselt-abv--set-typings-helper (layout stats parse-data graph
-                                              &optional status-symbol reset)
+                                              &optional status-symbol reset
+                                              table)
     "Helper for `abv-set-typings' to run in a thread.
 
 This function encapsulates the core logic of building a morph-sign-graph from
@@ -363,8 +376,30 @@ STATUS-SYMBOL is an optional progress tracker used by `abv-run-in-background'."
 
     ;; Phase 1: Promote frequent short words (two and three
     ;; letters, frequency-ordered) to cues from
-    ;; root-word-frequency.
+    ;; root-word-frequency.  Staged one-letter words from the
+    ;; table's hidden obarray join the race too: they were never
+    ;; roots, so root-word-frequency has no entry for them (they
+    ;; enter with a zero count and thus claim the LAST single
+    ;; symbols, after every counted word).
     (let ((daselt-abv--layout-match-cache (make-hash-table :test 'equal)))
+      (let ((staged-1l
+             (and table
+                  (slot-exists-p table 'hidden-obarray)
+                  (slot-boundp table 'hidden-obarray)
+                  (let ((out nil))
+                    (mapatoms (lambda (sym)
+                                (when (and (boundp sym)
+                                           (stringp (symbol-value sym))
+                                           (= 1 (length (symbol-value sym))))
+                                  (push (symbol-value sym) out)))
+                              (oref table hidden-obarray))
+                    out))))
+        (when staged-1l
+          (setq ordered-3l
+                (append ordered-3l
+                        (cl-remove-if
+                         (lambda (w) (member w ordered-3l))
+                         staged-1l)))))
       (when ordered-3l
         (let ((budget (length (oref layout standalone-placevals))))
           (dolist (r ordered-3l)
@@ -885,12 +920,59 @@ some letters (same string after `downcase'), and not be equal."
     -1))
 
 
-(defvar daselt-abv--variant-layer-order '(2 5 6 3 4 8 7)
+(defvar daselt-abv--variant-layer-order '(1 2 5 6 3 4 8 7)
   "Layers tried for letter variants, most letter-like first.
-The case-shift partner (2) comes first, then the Greek layers
-(5, 6), then the math layers (3, 4), then arrows (8) and emoji
-(7) last: an emoji same-length variant still beats a longer
-key.")
+The base letter layer (1) comes first — a Greek or shifted deep
+can vary BACK to its plain letter (T -> t, ι -> i) — then the
+case-shift partner (2), the Greek layers (5, 6), the math layers
+(3, 4), arrows (8) and emoji (7) last: an emoji same-length
+variant still beats a longer key.")
+
+(defvar daselt-abv--mnemonic-cache (make-hash-table :test 'equal)
+  "Memo for `abv-typed-layout--mnemonic-strings': (STRING .
+LENGTH) -> results.  The layout is fixed per session; repack
+sweeps re-ask the same words repeatedly.")
+
+(cl-defmethod abv-typed-layout--mnemonic-strings
+  ((_layout daselt-abv-layout) string length)
+  "Daselt method: in-order letter subsequences of STRING.
+Every subsequence position must resolve to a layout symbol
+(`daselt-abv--unique-layout-match') whose placeval is an
+assignable single-symbol binding.  Ordered most prefix-like
+first (the enumeration order of `daselt-abv--string-combinations').
+Memoized in `daselt-abv--mnemonic-cache'."
+  (when (and (stringp string) (<= 1 length (length string)))
+    (let ((key (cons string length)))
+      (let ((cached (gethash key daselt-abv--mnemonic-cache 'miss)))
+        (if (eq cached 'miss)
+            (let ((res (daselt-abv--mnemonic-strings-compute
+                        _layout string length)))
+              (puthash key res daselt-abv--mnemonic-cache)
+              res)
+          cached)))))
+
+(defvar daselt-abv--letter-placeval-memo
+  (make-hash-table :test 'equal)
+  "Session-persistent letter -> placeval memo for mnemonic
+enumeration.  `daselt-abv--string-combinations' resolves each
+letter through the recursive layout walk (~70ms uncached); a
+per-call dynamic cache still re-walks every letter for every
+word, which made the typing reset 20x slower.")
+
+(defun daselt-abv--mnemonic-strings-compute (_layout string length)
+  (let ((daselt-abv--layout-match-cache
+         daselt-abv--letter-placeval-memo)
+        (combos (daselt-abv--string-combinations string length length))
+        (rps (oref _layout single-symbol-placevals))
+        (out nil))
+    (dolist (combo combos)
+      (let ((str (and (cl-every (lambda (elt)
+                                  (member (cdr elt) rps))
+                                combo)
+                      (mapconcat (lambda (elt) (cddr elt)) combo))))
+        (when (and str (not (string-empty-p str)))
+          (push str out))))
+    (nreverse out)))
 
 (cl-defmethod abv-typed-layout--variant-strings
   ((_layout daselt-abv-layout) string)
