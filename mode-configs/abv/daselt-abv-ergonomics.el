@@ -15,6 +15,8 @@
 
 (require 'daselt-abv-layout)
 (require 'abv-corpus)
+(require 'abv-weights)
+(require 'cl-lib)
 
 ;;;; Specialization shim for `abv-layout-ease'
 
@@ -26,15 +28,32 @@ This specialization currently delegates to the base method."
 
 ;;;; Ergonomic cost helpers
 
-(defun daselt-abv--erg-score (coord)
+(defvar daselt-abv--default-weights nil
+  "Cached default `abv-weights' instance for 1-arg callers.")
+
+(defun daselt-abv--weights ()
+  "Return the cached default `abv-weights' instance."
+  (or daselt-abv--default-weights
+      (setq daselt-abv--default-weights (abv-weights))))
+
+(defun daselt-abv--erg-score (coord &optional wobj)
   "Return a rough ergonomic cost (lower is better) for COORD.
 
-The score penalizes off-home rows, outer columns, and harder-to-reach layers."
+The row penalty is asymmetric (WOBJ slots `row-pen-top' and
+`row-pen-bottom'): Dvorak's patent calls the bottom row
+exceedingly slow while the top row is merely off-home.  Column
+costs follow the AdNW finger-strength ladder with the pinky
+surcharge folded in; layer costs mirror the hold-column
+reachability ranking.  All tables live in WOBJ (an `abv-weights'
+instance) so they can be tuned without code changes."
   (pcase-let ((`(,L ,row ,col) coord))
-    (let* ((abscol (abs col))
-           (row-pen (if (= row 0) 0.0 0.6))
-           (col-pen (pcase abscol (1 1.0) (2 1.2) (3 1.5) (4 2.0) (5 3.0) (6 4.0) (_ 5.0)))
-           (layer-pen (pcase L (1 0.0) ((or 2 4) 0.2) ((or 6 5) 0.4) ((or 7 3) 0.6) (8 0.8) (_ 1.0))))
+    (let* ((w (or wobj (daselt-abv--weights)))
+           (abscol (abs col))
+           (row-pen (cond ((= row 0) 0.0)
+                          ((< row 0) (oref w row-pen-top))
+                          (t (oref w row-pen-bottom))))
+           (col-pen (or (alist-get abscol (oref w col-pens)) 5.0))
+           (layer-pen (or (alist-get L (oref w layer-pens)) 1.0)))
       (+ row-pen col-pen layer-pen))))
 
 ;;;; Neighbor enumeration
@@ -112,39 +131,147 @@ If LAYERS is given, restrict to those layers, otherwise use 1-8."
 (defun daselt-abv--cross-hand (c1 c2)
   "Return non-nil if C1 and C2 are typed with different hands."
   (let ((h1 (daselt-abv--hand c1)) (h2 (daselt-abv--hand c2))) (and h1 h2 (not
-                                                                           (eq
-                                                                            h1
-                                                                            h2)))))
+                                                                            (eq
+                                                                             h1
+                                                                             h2)))))
+
+(defun daselt-abv--finger (coord)
+  "Return the finger index typing COORD: 1=index, 2=middle, 3=ring, 4=pinky.
+The index finger owns both columns 1-2 and the pinky owns 5-6
+(staggered boards give each of them two columns); col 0 is a
+formal place with no finger."
+  (pcase (abs (nth 2 coord))
+    ((or 1 2) 1)
+    (3 2)
+    (4 3)
+    ((or 5 6) 4)
+    (_ nil)))
 
 (defun daselt-abv--same-finger (c1 c2)
-  "Return non-nil if C1 and C2 use the same finger (same column absolute value)."
-  (= (abs (nth 2 c1)) (abs (nth 2 c2))))
+  "Return non-nil if C1 and C2 use the same finger.
+Finger classes, not column equality: 1 and 2 are both the index
+finger (\"dt\" is a same-finger bigram), 5 and 6 are both the
+pinky.  Cross-hand mirror fingers (\"ei\", both middle) do NOT
+count: Dvorak measured them among the fastest pairs, so callers
+must test `daselt-abv--cross-hand' first."
+  (equal (daselt-abv--finger c1) (daselt-abv--finger c2)))
 
 (defun daselt-abv--pinky (c)
   "Return non-nil if coordinate C is typed with the pinky."
   (>= (abs (nth 2 c)) 5))
 
 (defun daselt-abv--roll (c1 c2)
-  "Return non-nil if C1 and C2 form an inward roll on the same hand and row."
-  (and (eq (daselt-abv--hand c1) (daselt-abv--hand c2)) (= (nth 1 c1) (nth 1
-                                                                            c2))
-       (= 1 (abs (- (abs (nth 2 c1)) (abs (nth 2 c2)))))))
+  "Return `inward' or `outward' if C1 and C2 form a roll; else nil.
+A roll is a same-hand, same-row pair on adjacent fingers (a
+same-finger lateral move is not a roll).  Direction follows
+Dvorak: same-hand sequences run more satisfactorily from outside
+to inside (pinky toward index), i.e. with |col| decreasing."
+  (let ((f1 (daselt-abv--finger c1)) (f2 (daselt-abv--finger c2)))
+    (and (eq (daselt-abv--hand c1) (daselt-abv--hand c2))
+         (daselt-abv--hand c1)
+         (= (nth 1 c1) (nth 1 c2))
+         f1 f2 (= 1 (abs (- f1 f2)))
+         (cond ((> (abs (nth 2 c1)) (abs (nth 2 c2))) 'inward)
+               ((< (abs (nth 2 c1)) (abs (nth 2 c2))) 'outward)
+               (t nil)))))
 
 (defun daselt-abv--hold-column-for-layer (L)
   "Return the column index used to hold layer L, or nil if none."
   (pcase L (2 1) (3 6) (7 6) (8 6) (5 4) (6 3) (_ nil)))
 
 (defun daselt-abv--hard-run-p (coords)
-  "Return non-nil if COORDS form a hard same-layer run."
-  (when (= (length coords) 2)
-    (let* ((c1 (nth 0 coords)) (c2 (nth 1 coords))
-           (L1 (nth 0 c1)) (L2 (nth 0 c2)))
-      (when (= L1 L2)
-        (let ((k (daselt-abv--hold-column-for-layer L1)))
-          (when k
-            (let ((sigs (list (and (= (abs (nth 2 c1)) k) (daselt-abv--hand c1))
-                              (and (= (abs (nth 2 c2)) k) (daselt-abv--hand c2)))))
-              (and (member 'left sigs) (member 'right sigs)))))))))
+  "Return non-nil if COORDS contain a hard same-layer run.
+
+Runs are maximal contiguous subsequences on one layer.  Per the
+Daselt layout heuristics, a run of two or more same-layer keys is
+hard when the positions sitting on the layer's hold column include
+both hands: no hold-hand choice avoids the conflict then.  A
+single key is always easy (hold with the other hand), and runs on
+layer 1 have no hold column.  Sequences of any length are checked,
+not just pairs: \\=\\EEE-style three-symbol keys must not escape."
+  (let ((i 0) (hard nil))
+    (while (and (< i (length coords)) (not hard))
+      (let* ((L (nth 0 (nth i coords)))
+             (k (daselt-abv--hold-column-for-layer L))
+             (run-end i))
+        (while (and (< (1+ run-end) (length coords))
+                    (= L (nth 0 (nth (1+ run-end) coords))))
+          (cl-incf run-end))
+        (when (and k (> run-end i))
+          (let ((sigs nil))
+            (cl-loop for j from i to run-end
+                     for c = (nth j coords)
+                     when (= k (abs (nth 2 c)))
+                     do (push (daselt-abv--hand c) sigs))
+            (when (and (memql 'left sigs) (memql 'right sigs))
+              (setq hard t))))
+        (setq i (1+ run-end))))
+    hard))
+
+;;;; Dvorak-unit interaction model
+
+(defun daselt-abv--pair-units (c1 c2 wobj)
+  "Return Dvorak delay units for the adjacent pair C1 C2.
+
+Anchored to the bigram measurements in Dvorak's 1932 patent
+(http://adnw.de, Bewertungsverfahren): \"ei\" (cross-hand, same
+row) = 2 time units, \"em\" (cross-hand, top-bottom) = 4, \"es\"
+(same-hand seitlich adjacent fingers, one row apart) = 5, \"on\"
+(same-hand top-bottom hurdle) = 10, \"de\" (same finger, one row
+apart) = 11.  Subtracting the 2-unit base pair cost, the
+interaction anchors are 0 < 2 < 3 < 8 < 9, reproduced by this
+model as:
+
+  same-key repeat             0.0   (0.14s, Dvorak's fastest)
+  cross-hand, drow 0..n       1.0 per row
+  same-hand mittig, drow 0    0.5
+  same-hand mittig, drow 1    1.5
+  same-hand seitlich         +1.5   (AdNW mittig/seitlich split)
+  same-hand hurdle drow 2     8.0
+  same finger                8.0 + 1.0 per row
+
+Cross-hand mirror fingers (\"ei\", both middle) are deliberately
+cheap: Dvorak measured them among the fastest pairs.  The order
+of the checks encodes this."
+  (cond
+   ((equal c1 c2) 0.0)
+   ((daselt-abv--cross-hand c1 c2)
+    (* (oref wobj dv-cross-row)
+       (abs (- (nth 1 c1) (nth 1 c2)))))
+   ((daselt-abv--same-finger c1 c2)
+    (+ (oref wobj dv-same-finger-base)
+       (* (oref wobj dv-same-finger-row)
+          (abs (- (nth 1 c1) (nth 1 c2))))))
+   (t
+    (let* ((drow (abs (- (nth 1 c1) (nth 1 c2))))
+           (base (cond ((= drow 0) (oref wobj dv-same-hand-row0))
+                       ((= drow 1) (oref wobj dv-same-hand-row1))
+                       (t (oref wobj dv-hurdle))))
+           (f1 (daselt-abv--finger c1))
+           (f2 (daselt-abv--finger c2))
+           ;; Seitlich: adjacent fingers other than index+middle.
+           (seitlich (and (<= drow 1) f1 f2
+                          (= 1 (abs (- f1 f2)))
+                          (>= (min f1 f2) 2))))
+      (+ base (if seitlich (oref wobj dv-seitlich) 0.0))))))
+
+(defun daselt-abv--redirect-units (coords wobj)
+  "Return redirect penalty units for COORDS.
+A redirect is three consecutive same-hand keys whose lateral
+direction changes (|column| rises then falls, or vice versa);
+same-finger steps have no direction and never redirect."
+  (let ((n 0.0))
+    (cl-loop for a in coords
+             for b in (cdr coords)
+             for c in (cddr coords)
+             when (and (daselt-abv--hand a)
+                       (eq (daselt-abv--hand a) (daselt-abv--hand b))
+                       (eq (daselt-abv--hand b) (daselt-abv--hand c)))
+             do (let ((d1 (- (abs (nth 2 b)) (abs (nth 2 a))))
+                      (d2 (- (abs (nth 2 c)) (abs (nth 2 b)))))
+                  (when (and (/= d1 0) (/= d2 0) (< (* d1 d2) 0))
+                    (setq n (+ n (oref wobj dv-redirect))))))
+    n))
 
 ;;;; Ergonomic score
 
@@ -155,29 +282,50 @@ SEQ is a list of placevals, each a cons (COORD . BINDING). COORD is the triple
 \(LAYER ROW COL). The base value is the negative sum of `daselt-abv--erg-score'
 over the coordinates.
 
-Penalties and bonuses are then applied: - add penalty-pinky for each pinky
-coordinate, - add penalty-row-jump for each non-home row, - add
-penalty-same-finger when both coordinates use the same finger, - add
-bonus-alternation when the hands alternate, - add bonus-roll when there is an
-inward roll on the same hand and row.
+On top, every ADJACENT pair of the sequence (not only pairs of
+length-2 sequences) contributes Dvorak-unit interaction penalties
+from `daselt-abv--pair-units', scaled by `delay-unit-scale':
+same-finger bigrams (with the index finger covering columns 1-2
+and the pinky 5-6), the same-hand top-bottom hurdle, AdNW's
+seitlich adjacent fingers and Daselt layer-switch churn all cost
+units, while same-key repeats stay free (Dvorak measured them
+fastest).  Cross-hand pairs earn bonus-alternation; inward rolls
+outside->index earn bonus-roll and outward rolls
+bonus-roll-outward (Dvorak's direction finding).  Three-key
+same-hand direction changes pay `dv-redirect' via
+`daselt-abv--redirect-units'.
 
-All penalty and bonus slots are taken from WOBJ, an `abv-weights' instance. A
-larger bonus increases the score; a larger penalty decreases it. If the
-coordinates form a disallowed same-layer hold (`daselt-abv--hard-run-p'), return
-nil to rule the candidate out."
+A larger bonus increases the score; a larger penalty decreases it. If the
+coordinates form a hard same-layer hold run of any length
+(`daselt-abv--hard-run-p'), return nil to rule the candidate out."
   (let* ((coords (mapcar #'car seq)))
     (when (daselt-abv--hard-run-p coords) (cl-return-from daselt-abv--ergonomic-score nil))
-    (let* ((base (- (apply #'+ (mapcar #'daselt-abv--erg-score coords))))
-           (pen 0) (bon 0))
-      (dolist (c coords)
-        (when (daselt-abv--pinky c) (setq pen (+ pen (oref wobj penalty-pinky))))
-        (unless (= (nth 1 c) 0) (setq pen (+ pen (oref wobj penalty-row-jump)))))
-      (when (= (length coords) 2)
-        (let ((c1 (nth 0 coords)) (c2 (nth 1 coords)))
-          (when (daselt-abv--same-finger c1 c2) (setq pen (+ pen (oref wobj penalty-same-finger))))
-          (when (daselt-abv--cross-hand c1 c2) (setq bon (+ bon (oref wobj bonus-alternation))))
-          (when (daselt-abv--roll c1 c2) (setq bon (+ bon (oref wobj bonus-roll))))))
-      (+ base (- pen) bon))))
+    (let* ((base (- (apply #'+ (mapcar (lambda (c) (daselt-abv--erg-score c wobj))
+                                        coords))))
+           (units 0.0) (bon 0.0))
+      (cl-loop for c1 in coords
+               for c2 in (cdr coords)
+               do (setq units (+ units (daselt-abv--pair-units c1 c2 wobj)))
+               (when (daselt-abv--cross-hand c1 c2)
+                 (setq bon (+ bon (oref wobj bonus-alternation))))
+               (when (and (>= (max (nth 0 c1) (nth 0 c2)) 2)
+                          (/= (nth 0 c1) (nth 0 c2)))
+                 (setq units (+ units (oref wobj dv-layer-switch))))
+               (let ((roll (daselt-abv--roll c1 c2)))
+                 (cond ((eq roll 'inward)
+                        (setq bon (+ bon (oref wobj bonus-roll))))
+                       ((eq roll 'outward)
+                        (setq bon (+ bon (oref wobj bonus-roll-outward)))))))
+      (setq units (+ units (daselt-abv--redirect-units coords wobj)))
+      (+ base (- (* (oref wobj delay-unit-scale) units)) bon))))
+
+(defvar daselt-abv--root-reverse-index nil
+  "Reverse index for root-table: maps coords (as comparable list) to list of
+root keys.
+
+When non-nil, `daselt-abv--value-free-p' and `daselt-abv--collision-penalty' use
+this for O(1) lookups instead of scanning the entire table. Bound dynamically by
+`abv-typed-layout-type-root'.")
 
 ;;;; Availability score
 
@@ -208,7 +356,7 @@ awkward one, and a large penalty flips close calls toward odd fresh pairs."
                                      'layer-pairs))))
          (upper (cdr (assoc L pairs)))
          (pairedp (and upper
-                       (assoc (list upper r c) (oref layout root-placevals) #'equal)))
+                       (assoc (list upper r c) (oref (oref layout placevals) root-placevals) #'equal)))
           (deep seq)
           (cnt (if daselt-abv--root-reverse-index
                     ;; Fast path: the reverse index buckets table
@@ -352,6 +500,26 @@ search (\"the\" landed on z while t/h/e were free)."
 
 ;;;; Combined score
 
+(defvar daselt-abv--family-weights nil
+  "Hash root string -> family weight points, or nil.
+Bound by `daselt-abv--set-typings-helper' during root seating;
+`daselt-abv--score' adds it (times the weights' family-weight-bonus)
+so roots anchoring large families claim good initial cells.")
+
+(defvar daselt-abv--initial-load nil
+  "Hash coordinate list -> initial-cell load, or nil.
+Bound by the second root-seating pass of
+`daselt-abv--set-typings-helper'; `daselt-abv--score' subtracts
+the load (times the weights' initial-load-weight) from
+candidates whose first coordinate already serves many roots.")
+
+(defun daselt-abv--weights-slot (wobj slot fallback)
+  "Return WOBJ's SLOT, or FALLBACK when the slot is unbound.
+Old persisted `abv-weights' instances predate newer slots."
+  (if (and wobj (slot-exists-p wobj slot) (slot-boundp wobj slot))
+      (slot-value wobj slot)
+    fallback))
+
 (cl-defun daselt-abv--score (layout root seq table wobj shared-matrix)
   "Combine subscores for ROOT and SEQ using WOBJ and SHARED-MATRIX.
 
@@ -378,18 +546,25 @@ nil if ERG is nil, meaning the candidate is ergonomically invalid."
            (wA (oref wobj weight-availability))
            (coll (daselt-abv--collision-penalty layout root plain shared-matrix table))
            (C (oref wobj root-collision-weight))
-           (lS (daselt-abv--letter-score plain wobj)))
-      (+ (* wE erg) (* wM mn) (* wA av) (* -1.0 C coll) lS))))
+           (lS (daselt-abv--letter-score plain wobj))
+           ;; Family-weight bonus (C2): the initial of a root with a
+           ;; heavy family is typed inside every member key.
+           (fam (and daselt-abv--family-weights
+                     (gethash root daselt-abv--family-weights 0.0)))
+           (fam-term (* (daselt-abv--weights-slot
+                         wobj 'family-weight-bonus 0.3)
+                        (or fam 0.0)))
+           ;; Initial-cell load penalty (C1): spread initials across
+           ;; cells instead of stacking on saturated columns.
+           (first-coord (and plain (car (car plain))))
+           (load (and daselt-abv--initial-load first-coord
+                      (gethash first-coord daselt-abv--initial-load 0.0)))
+           (load-term (* (daselt-abv--weights-slot
+                          wobj 'initial-load-weight 0.5)
+                         (log (1+ (or load 0.0))))))
+      (+ (* wE erg) (* wM mn) (* wA av) (* -1.0 C coll) lS fam-term (- load-term)))))
 
 ;;;; Reverse index, freedom checks, candidate filtering & scoring
-
-(defvar daselt-abv--root-reverse-index nil
-  "Reverse index for root-table: maps coords (as comparable list) to list of
-root keys.
-
-When non-nil, `daselt-abv--value-free-p' and `daselt-abv--collision-penalty' use
-this for O(1) lookups instead of scanning the entire table. Bound dynamically by
-`abv-typed-layout-type-root'.")
 
 (defun daselt-abv--build-reverse-index (table)
   "Build a reverse index hash for TABLE (root-table).

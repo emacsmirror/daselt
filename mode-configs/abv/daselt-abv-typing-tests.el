@@ -115,6 +115,29 @@
       (fset 'abv-typed-layout-morph-typing orig-fn))))
 
 
+(ert-deftest daselt-abv-morph-typing-string-name-cell-returns-key ()
+  "A name cell's typing string is its name-table key.
+Regression: the Daselt method only handled coordinate typings, so
+the plain string key of a name cell reached the coordinate clauses,
+errored, and typing-key generation failed for every distillate
+containing a name cell."
+  (let* ((lang (make-instance 'abv-language
+                               :name "english"
+                               :script (make-instance 'abv-script)
+                               :morphs (make-instance 'abv-morph-data)))
+         (layout daselt-abv--default-layout)
+         (nt (make-instance 'abv-name-table
+                            :obarray (obarray-make) :name "test-names"))
+         (collection (make-instance 'abv-collection
+                                    :global-name-table nt
+                                    :tables nil)))
+    (set (intern "Eu" (oref nt obarray)) "Euler")
+    (abv-table-set-reversion-cache nt)
+    (let ((abv-collection-current collection))
+      (should (string= "Eu"
+                       (abv-typed-layout-morph-typing-string
+                        '("Euler" . name) layout lang))))))
+
 ;;;; abv-typed-layout-type-root
 
 (ert-deftest daselt-abv-type-root-returns-existing-when-not-reset ()
@@ -408,6 +431,181 @@ three-letter words, in frequency order."
       (setf (slot-value layout 'typing-graphs)
             (cl-remove-if (lambda (g) (string= (car g) "cue2"))
                           (slot-value layout 'typing-graphs))))))
+
+;;;; Mnemonic variant tier, base letters, provenance
+
+(ert-deftest daselt-abv-mnemonic-variant-strings-order ()
+  "Layer variants of the word's own letter subsequences: plain
+subsequences are excluded (the plain tier's business),
+single-position variants come before double-position ones, and
+every string has the requested length."
+  (let ((vs (abv-typed-layout--mnemonic-variant-strings
+             daselt-abv--default-layout "her" 2)))
+    (should (member "hE" vs))
+    (should (member "He" vs))
+    (should-not (member "he" vs))
+    (should-not (member "hr" vs))
+    (should-not (member "er" vs))
+    ;; Single-position variants precede double-position ones.
+    (should (< (cl-position "hE" vs :test #'string=)
+               (cl-position "HE" vs :test #'string=)))
+    (should (cl-every (lambda (s) (= 2 (length s))) vs))))
+
+(ert-deftest daselt-abv-mnemonic-variant-strings-single-symbol ()
+  "One-symbol variants cover the word's letters across layers
+(h -> H/eta/...), the plain letters themselves excluded."
+  (let ((vs (abv-typed-layout--mnemonic-variant-strings
+             daselt-abv--default-layout "her" 1)))
+    (should (member "H" vs))
+    (should (member "η" vs))
+    (should-not (member "h" vs))
+    (should-not (member "e" vs))
+    (should-not (member "r" vs))
+    (should (cl-every (lambda (s) (= 1 (length s))) vs))))
+
+(ert-deftest daselt-abv-string-base-letters-layers ()
+  "Symbols map to their base-layer letters (E -> e, rho -> r)."
+  (should (equal (list ?e ?r)
+                 (abv-typed-layout--string-base-letters
+                  daselt-abv--default-layout "Eρ")))
+  (should (equal (list ?o ?t)
+                 (abv-typed-layout--string-base-letters
+                  daselt-abv--default-layout "O𝕋"))))
+
+(ert-deftest daselt-abv-typing-provenance-classes ()
+  "Provenance classification with the real layer machinery."
+  (let ((layout daselt-abv--default-layout))
+    (should (eq 'plain-mnemonic
+                (plist-get (abv-typed-layout--typing-provenance
+                            layout "he" "her") :kind)))
+    (should (eq 'variant-mnemonic
+                (plist-get (abv-typed-layout--typing-provenance
+                            layout "hE" "her") :kind)))
+    (should (eq 'numbered
+                (plist-get (abv-typed-layout--typing-provenance
+                            layout "om1" "form") :kind)))
+    (should (eq 'fill
+                (plist-get (abv-typed-layout--typing-provenance
+                            layout "Q" "den") :kind)))
+    (should (eq 'deep
+                (plist-get (abv-typed-layout--typing-provenance
+                            layout "yω" "interaction") :kind)))))
+
+(ert-deftest daselt-abv-erg-best-picks-cheaper-pair ()
+  "erg-best prefers the ergonomic rendering among candidates.
+\"dr\" is an inward mittig roll; \"dt\" is a same-finger lateral
+(same-hand index columns) and must lose under every weighting."
+  (require 'daselt-abv-ergonomics)
+  (should (equal (abv-typed-layout--erg-best
+                  daselt-abv--default-layout '("dt" "dr"))
+                 "dr"))
+  (should (equal (abv-typed-layout--erg-best
+                  daselt-abv--default-layout '("dr" "dt"))
+                 "dr"))
+  ;; Cross-hand home pair beats the pinky-heavy mnemonic.
+  (should (equal (abv-typed-layout--erg-best
+                  daselt-abv--default-layout '("hs" "dr"))
+                 "dr")))
+
+
+;;;; Layer families, usage counts, scored affixes, rebalance (A3/B1/B2)
+
+(ert-deftest daselt-abv-layer-family-pairs ()
+  "Layer pairs share a family."
+  (should (eq (daselt-abv--layer-family 1) 'base))
+  (should (eq (daselt-abv--layer-family 2) 'base))
+  (should (eq (daselt-abv--layer-family 3) 'four))
+  (should (eq (daselt-abv--layer-family 4) 'four))
+  (should (eq (daselt-abv--layer-family 5) 'five))
+  (should (eq (daselt-abv--layer-family 6) 'five))
+  (should (eq (daselt-abv--layer-family 7) 'eight))
+  (should (eq (daselt-abv--layer-family 8) 'eight))
+  (should (null (daselt-abv--layer-family 0))))
+
+(ert-deftest daselt-abv-usage-counts-sums-table ()
+  "Usage counts harvest expansion strings with their counts."
+  (let* ((tbl (make-instance 'abv-language-table :name "t"))
+         (oa (obarray-make)))
+    (set (intern "k1" oa) "word")
+    (put (intern "k1" oa) 'count 5)
+    (set (intern "k2" oa) "other")
+    (put (intern "k2" oa) 'count 2)
+    (set (intern "k3" oa) "word")           ; duplicate: counts add
+    (put (intern "k3" oa) 'count 1)
+    (oset tbl obarray oa)
+    (let ((h (daselt-abv--usage-counts tbl)))
+      (should (= (gethash "word" h) 6))
+      (should (= (gethash "other" h) 2))
+      (should (= 2 (hash-table-count h))))))
+
+(ert-deftest daselt-abv-table-words-collects ()
+  "Table words collects expansions of length >= 2."
+  (let* ((tbl (make-instance 'abv-language-table :name "t"))
+         (oa (obarray-make)))
+    (set (intern "k1" oa) "word")
+    (set (intern "k2" oa) "x")
+    (set (intern "k3" oa) 42)
+    (oset tbl obarray oa)
+    (should (equal (daselt-abv--table-words tbl) '("word")))))
+
+(ert-deftest daselt-abv-assign-one-prefers-letter-matched-twin ()
+  "B2: with the letter base occupied, the scored neighbor step
+picks the letter-matched layer twin over unmarked neighbors."
+  (let* ((layout daselt-abv--default-layout)
+         (letter-base (let ((h (make-hash-table :test 'equal)))
+                        (puthash "e" (car (rassoc "e"
+                                                  (oref (oref layout placevals)
+                                                        standard-placevals)))
+                                 h)
+                        h))
+         (preferred (let ((h (make-hash-table :test 'equal)))
+                      (dolist (pv (oref (oref layout placevals)
+                                        standard-placevals))
+                        (puthash (car pv) t h))
+                      h))
+         (counts (let ((h (make-hash-table :test 'equal)))
+                   (puthash (gethash "e" letter-base) 1 h)
+                   h))
+         (chosen (daselt-abv--assign-one layout "en" preferred counts
+                                         letter-base nil)))
+    ;; E, the layer-2 twin of the e base, is letter-matched and on
+    ;; the home row; it must beat every unmarked candidate.
+    (should (equal (list 2 0 -3) chosen))))
+
+(ert-deftest daselt-abv-rebalance-affixes-moves-to-host-family ()
+  "B1: an affix whose hosts key on the base family moves there."
+  (let* ((layout daselt-abv--default-layout)
+         (graph (abv-typing-graph))
+         (tbl (make-instance 'abv-language-table :name "t"))
+         (oa (obarray-make)))
+    ;; Suffix EN on a five-family coordinate; a host entry keyed
+    ;; Bϝ (base + five) with usage count.
+    (puthash "en" '(5 -1 -3) (oref graph suffix-table))
+    (let ((sym (intern "Bϝ" oa)))
+      (set sym "been")
+      (put sym 'count 5)
+      (put sym :morph-sequence '(( "be" . root) ("en" . suffix))))
+    (oset tbl obarray oa)
+    (let ((moved (daselt-abv--rebalance-affixes layout graph tbl)))
+      (should (= moved 1))
+      (let ((coord (gethash "en" (oref graph suffix-table))))
+        (should (eq (daselt-abv--layer-family (nth 0 coord)) 'base))))))
+
+(ert-deftest daselt-abv-rebalance-affixes-keeps-matching-family ()
+  "B1: no move when the affix already sits on the host family."
+  (let* ((layout daselt-abv--default-layout)
+         (graph (abv-typing-graph))
+         (tbl (make-instance 'abv-language-table :name "t"))
+         (oa (obarray-make)))
+    (puthash "en" '(2 0 -3) (oref graph suffix-table))
+    (let ((sym (intern "Bϝ" oa)))
+      (set sym "been")
+      (put sym 'count 5)
+      (put sym :morph-sequence '(("be" . root) ("en" . suffix))))
+    (oset tbl obarray oa)
+    (should (= 0 (daselt-abv--rebalance-affixes layout graph tbl)))
+    (should (equal '(2 0 -3) (gethash "en" (oref graph suffix-table))))))
+
 
 (provide 'daselt-abv-typing-tests)
 ;;; daselt-abv-typing-tests.el ends here

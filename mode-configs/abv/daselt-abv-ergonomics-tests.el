@@ -56,13 +56,27 @@
     (should (< home upper-layer))))
 
 (ert-deftest daselt-abv-erg-score-row-penalty ()
-  "Non-zero row adds 0.6."
+  "Off-home rows add their row penalty; the bottom row is worse.
+Dvorak's patent calls the bottom row exceedingly slow; the top
+row is merely off-home (row-pen-top 0.5 < row-pen-bottom 0.9)."
   (let ((home (daselt-abv--erg-score '(1 0 1)))
-        (upper-row (daselt-abv--erg-score '(1 1 1)))
-        (lower-row (daselt-abv--erg-score '(1 -1 1))))
+        (upper-row (daselt-abv--erg-score '(1 -1 1)))
+        (lower-row (daselt-abv--erg-score '(1 1 1))))
     (should (< home upper-row))
     (should (< home lower-row))
-    (should (daselt-abv-tests--approx-equal (- upper-row home) 0.6))))
+    (should (< upper-row lower-row))
+    (should (daselt-abv-tests--approx-equal (- upper-row home) 0.5))
+    (should (daselt-abv-tests--approx-equal (- lower-row home) 0.9))))
+
+(ert-deftest daselt-abv-erg-score-weights-wired ()
+  "Static costs come from the weights object, not code constants."
+  (let* ((w (make-instance 'abv-weights
+                           :col-pens '((1 . 1.0)) :layer-pens '((1 . 0.0))))
+         (s1 (daselt-abv--erg-score '(1 0 1) w))
+         (w2 (make-instance 'abv-weights
+                            :col-pens '((1 . 2.0)) :layer-pens '((1 . 0.0)))))
+    (should (daselt-abv-tests--approx-equal s1 1.0))
+    (should (< s1 (daselt-abv--erg-score '(1 0 1) w2)))))
 
 
 ;;;; Hand / finger / roll helpers
@@ -80,10 +94,16 @@
   (should-not (daselt-abv--cross-hand '(1 0 0) '(1 0 1))))
 
 (ert-deftest daselt-abv-same-finger ()
-  "`daselt-abv--same-finger' compares absolute column values."
+  "`daselt-abv--same-finger' compares finger classes.
+Index owns columns 1-2, pinky owns 5-6 (staggered boards)."
   (should (daselt-abv--same-finger '(1 0 -2) '(1 0 2)))
   (should (daselt-abv--same-finger '(1 0 1) '(2 1 1)))
-  (should-not (daselt-abv--same-finger '(1 0 1) '(1 0 2))))
+  ;; Both index columns: same finger.
+  (should (daselt-abv--same-finger '(1 0 1) '(1 0 2)))
+  ;; Both pinky columns: same finger.
+  (should (daselt-abv--same-finger '(1 0 -5) '(1 1 6)))
+  ;; Index vs middle: different fingers.
+  (should-not (daselt-abv--same-finger '(1 0 2) '(1 0 3))))
 
 (ert-deftest daselt-abv-pinky ()
   "`daselt-abv--pinky' is true for |col|>=5."
@@ -105,14 +125,17 @@
   (should (null (daselt-abv--hold-column-for-layer 99))))
 
 (ert-deftest daselt-abv-hard-run-p-disallowed ()
-  "`daselt-abv--hard-run-p' rejects same-layer hold across hands."
+  "`daselt-abv--hard-run-p' rejects same-layer holds across hands."
   ;; layer 2 hold column is 1; left+right hand on col ±1
   (should (daselt-abv--hard-run-p '((2 0 -1) (2 0 1))))
   ;; layer 1 has no hold column -> never a hard run
   (should-not (daselt-abv--hard-run-p '((1 0 -1) (1 0 1))))
-  ;; length != 2 -> nil
+  ;; Single key: hold with the other hand, always easy.
   (should-not (daselt-abv--hard-run-p '((2 0 -1))))
-  (should-not (daselt-abv--hard-run-p '((2 0 -1) (2 0 1) (2 0 -1))))
+  ;; Length-3 same-layer run with both signs: hard (used to escape).
+  (should (daselt-abv--hard-run-p '((2 0 -1) (2 0 1) (2 0 -1))))
+  ;; Both-sign positions need not be adjacent within the run.
+  (should (daselt-abv--hard-run-p '((6 0 -3) (6 1 1) (6 0 3))))
   ;; Different layers
   (should-not (daselt-abv--hard-run-p '((2 0 -1) (3 0 1)))))
 
@@ -123,24 +146,103 @@
   "Build a fresh `abv-weights' instance for tests."
   (make-instance 'abv-weights))
 
+;;;; Dvorak-unit pair model
+
+(ert-deftest daselt-abv-pair-units-dvorak-anchors ()
+  "The five patent anchors reproduce exactly (interaction units).
+ei (cross, drow 0) = 0, em (cross, drow 2) = 2, es (seitlich,
+drow 1) = 3, on (same-hand hurdle) = 8, de (same finger, drow 1)
+= 9."
+  (let ((w (daselt-abv-erg-tests--make-weights)))
+    (let ((ei (daselt-abv--pair-units '(1 0 -3) '(1 0 3) w))
+          (em (daselt-abv--pair-units '(1 -1 -3) '(1 1 3) w))
+          (es (daselt-abv--pair-units '(1 -1 -3) '(1 0 -4) w))
+          (on (daselt-abv--pair-units '(1 -1 -4) '(1 1 -1) w))
+          (de (daselt-abv--pair-units '(1 0 -3) '(1 -1 -3) w)))
+      (should (daselt-abv-tests--approx-equal ei 0.0 1e-6))
+      (should (daselt-abv-tests--approx-equal em 2.0 1e-6))
+      (should (daselt-abv-tests--approx-equal es 3.0 1e-6))
+      (should (daselt-abv-tests--approx-equal on 8.0 1e-6))
+      (should (daselt-abv-tests--approx-equal de 9.0 1e-6))
+      ;; Strict Dvorak ordering of the five classes.
+      (should (< ei em es on de)))))
+
+(ert-deftest daselt-abv-pair-units-same-key-repeat-free ()
+  "Same-key repeats cost nothing (Dvorak: 0.14s, fastest class)."
+  (let ((w (daselt-abv-erg-tests--make-weights)))
+    (should (daselt-abv-tests--approx-equal
+             (daselt-abv--pair-units '(1 0 1) '(1 0 1) w) 0.0 1e-6))))
+
+(ert-deftest daselt-abv-pair-units-cross-hand-mirror-fingers-cheap ()
+  "Cross-hand mirror fingers (ei) are cross-hand pairs, not SFB."
+  (let ((w (daselt-abv-erg-tests--make-weights)))
+    (should (daselt-abv--same-finger '(1 0 -3) '(1 0 3)))
+    (should (daselt-abv-tests--approx-equal
+             (daselt-abv--pair-units '(1 0 -3) '(1 0 3) w) 0.0 1e-6))))
+
+(ert-deftest daselt-abv-pair-units-index-lateral-is-sfb ()
+  "Columns 1 and 2 are one finger: a lateral index move is SFB."
+  (let ((w (daselt-abv-erg-tests--make-weights)))
+    (should (<= (oref w dv-same-finger-base)
+                (daselt-abv--pair-units '(1 0 1) '(1 0 2) w)))))
+
+(ert-deftest daselt-abv-pair-units-jm-um-monotone ()
+  "Same-finger row distance grows the penalty (jm 0.16 < um 0.17).
+The measured ratio um/jm = 1.0625 must be met within 10% by
+(base+2*row)/(base+1*row)."
+  (let* ((w (daselt-abv-erg-tests--make-weights))
+         (jm (daselt-abv--pair-units '(1 0 2) '(1 1 2) w))
+         (um (daselt-abv--pair-units '(1 -1 2) '(1 1 2) w)))
+    (should (< jm um))
+    (should (< 0.95 (/ um jm) 1.18))))
+
+(ert-deftest daselt-abv-pair-units-seitlich-vs-mittig ()
+  "Seitlich adjacent fingers cost more than mittig (AdNW)."
+  (let ((w (daselt-abv-erg-tests--make-weights)))
+    ;; mittig: index -> middle, same row.
+    (let ((mittig (daselt-abv--pair-units '(1 0 1) '(1 0 3) w))
+          ;; seitlich: middle -> ring, same row.
+          (seitlich (daselt-abv--pair-units '(1 0 3) '(1 0 4) w)))
+      (should (< mittig seitlich)))))
+
+(ert-deftest daselt-abv-pair-units-weights-wired ()
+  "Tuning dv-hurdle changes the hurdle interaction."
+  (let ((w (daselt-abv-erg-tests--make-weights))
+        (w2 (make-instance 'abv-weights :dv-hurdle 12.0)))
+    (should (< (daselt-abv--pair-units '(1 -1 1) '(1 1 3) w)
+               (daselt-abv--pair-units '(1 -1 1) '(1 1 3) w2)))))
+
 (ert-deftest daselt-abv-ergonomic-score-rejects-hard-run ()
   "Hard runs return nil."
   (let* ((w (daselt-abv-erg-tests--make-weights))
          (seq '(((2 0 -1) . "a") ((2 0 1) . "s"))))
     (should (null (daselt-abv--ergonomic-score seq w)))))
 
+(ert-deftest daselt-abv-ergonomic-score-rejects-hard-run-length-3 ()
+  "Three-symbol hard runs are vetoed too (E-RR-style sequences)."
+  (let* ((w (daselt-abv-erg-tests--make-weights))
+         (seq '(((6 0 -3) . "a") ((6 0 3) . "b") ((6 0 -3) . "c"))))
+    (should (null (daselt-abv--ergonomic-score seq w)))))
+
 (ert-deftest daselt-abv-ergonomic-score-single-coord ()
   "Single-coord seq returns the negated erg-score (no pair bonus)."
   (let* ((w (daselt-abv-erg-tests--make-weights))
          (seq '(((1 0 1) . "a")))
-         (expected (- (daselt-abv--erg-score '(1 0 1)))))
+         (expected (- (daselt-abv--erg-score '(1 0 1) w))))
     (should (daselt-abv-tests--approx-equal (daselt-abv--ergonomic-score seq w) expected))))
 
-(ert-deftest daselt-abv-roll-same-hand-adjacent-columns ()
-  "An inward same-hand, same-row, adjacent-column pair is a roll."
-  (should (daselt-abv--roll '(1 0 1) '(1 0 2)))
-  ;; Left hand: negative columns.
-  (should (daselt-abv--roll '(1 0 -2) '(1 0 -1))))
+(ert-deftest daselt-abv-roll-same-hand-adjacent-fingers ()
+  "A same-hand, same-row, adjacent-FINGER pair is a roll.
+Columns 1 and 2 are the same (index) finger: not a roll."
+  ;; Right hand: middle -> index is inward (|col| decreasing).
+  (should (eq 'inward (daselt-abv--roll '(1 0 3) '(1 0 1))))
+  ;; Right hand: index -> middle is outward.
+  (should (eq 'outward (daselt-abv--roll '(1 0 1) '(1 0 3))))
+  ;; Left hand: ring -> middle is inward.
+  (should (eq 'inward (daselt-abv--roll '(1 0 -4) '(1 0 -3))))
+  ;; Both index columns: same finger, no roll.
+  (should-not (daselt-abv--roll '(1 0 1) '(1 0 2)))
+  (should-not (daselt-abv--roll '(1 0 -2) '(1 0 -1))))
 
 (ert-deftest daselt-abv-roll-same-hand-different-row-no-error ()
   "Same-hand pairs with different rows return nil without erroring.
@@ -150,11 +252,52 @@ same-hand pair signal `wrong-type-argument (listp 2)'."
   (should-not (daselt-abv--roll '(1 0 -3) '(1 1 -2))))
 
 (ert-deftest daselt-abv-ergonomic-score-same-hand-pair ()
-  "Same-hand pairs score normally (no crash, roll bonus applies)."
+  "Same-hand pairs score normally (no crash, interaction applies)."
   (let* ((w (daselt-abv-erg-tests--make-weights))
          (roll-seq '(((1 0 1) . "a") ((1 0 2) . "s")))
          (score (daselt-abv--ergonomic-score roll-seq w)))
     (should (numberp score))))
+
+(ert-deftest daselt-abv-ergonomic-score-nlength-pairs ()
+  "Interaction terms run over every adjacent pair of long seqs.
+Both sequences share the same |col| multiset; only the last pair
+differs (same-finger lateral vs cross-hand)."
+  (let* ((w (daselt-abv-erg-tests--make-weights))
+         (sfb '(((1 0 -1) . "x") ((1 0 3) . "y") ((1 0 2) . "z")))
+         (good '(((1 0 -1) . "x") ((1 0 3) . "y") ((1 0 -1) . "z"))))
+    (should (< (daselt-abv--ergonomic-score sfb w)
+               (daselt-abv--ergonomic-score good w)))))
+
+(ert-deftest daselt-abv-ergonomic-score-redirect ()
+  "A same-hand direction change in a 3-run costs redirect units.
+Same |col| multiset; the out-and-back arrangement scores lower
+than the one starting with a same-key repeat."
+  (let* ((w (daselt-abv-erg-tests--make-weights))
+         ;; |col| 1 -> 3 -> 1 on the right hand: out then back in.
+         (redirect '(((1 0 1) . "a") ((1 0 3) . "b") ((1 0 1) . "c")))
+         ;; |col| 1 -> 1 -> 3: repeat, then out; no direction change.
+         (repeat '(((1 0 1) . "a") ((1 0 1) . "b") ((1 0 3) . "c"))))
+    (should (< (daselt-abv--ergonomic-score redirect w)
+               (daselt-abv--ergonomic-score repeat w)))))
+
+(ert-deftest daselt-abv-ergonomic-score-same-key-repeat-cheapest ()
+  "A repeated key beats any different-key second stroke.
+Compare pairs sharing the first coordinate: the identical repeat
+scores highest."
+  (let* ((w (daselt-abv-erg-tests--make-weights))
+         (mk (lambda (c2) (daselt-abv--ergonomic-score
+                            (list (cons '(1 0 1) "a") (cons c2 "b")) w))))
+    (should (> (funcall mk '(1 0 1)) (funcall mk '(1 0 3))))
+    (should (> (funcall mk '(1 0 1)) (funcall mk '(1 0 2))))))
+
+(ert-deftest daselt-abv-ergonomic-score-roll-direction-bonus ()
+  "Inward rolls score higher than their outward mirror."
+  (let* ((w (daselt-abv-erg-tests--make-weights))
+         (inward (daselt-abv--ergonomic-score
+                  (list (cons '(1 0 3) "a") (cons '(1 0 1) "b")) w))
+         (outward (daselt-abv--ergonomic-score
+                   (list (cons '(1 0 1) "a") (cons '(1 0 3) "b")) w)))
+    (should (> inward outward))))
 
 (ert-deftest daselt-abv-availability-score-without-default-layout ()
   "A nil `daselt-abv--default-layout' must not crash the score.
@@ -295,6 +438,52 @@ other doesn't."
     ;; the other is not strictly free.
     (puthash "x" '((1 0 1)) table)
     (should (null (daselt-abv--filter-candidates cands nil table nil)))))
+
+
+;;;; Family-weight bonus and initial-cell load (C1/C2)
+
+(ert-deftest daselt-abv-score-family-bonus-raises-score ()
+  "A root with family weight scores higher than without."
+  (let* ((layout daselt-abv--default-layout)
+         (seq '(((1 0 1) . "a")))
+         (table (make-hash-table :test 'equal))
+         (wobj (abv-weights))
+         (plain (daselt-abv--score layout "test" seq table wobj nil))
+         (fam (let ((daselt-abv--family-weights
+                     (let ((h (make-hash-table :test 'equal)))
+                       (puthash "test" 3.0 h) h)))
+                (daselt-abv--score layout "test" seq table wobj nil))))
+    (should (numberp plain))
+    (should (> fam (+ plain (* 0.3 3.0) -1e-6)))))
+
+(ert-deftest daselt-abv-score-initial-load-lowers-score ()
+  "A loaded initial cell costs score points on the second pass."
+  (let* ((layout daselt-abv--default-layout)
+         (seq '(((1 0 1) . "a")))
+         (table (make-hash-table :test 'equal))
+         (wobj (abv-weights))
+         (plain (daselt-abv--score layout "test" seq table wobj nil))
+         (loaded (let ((daselt-abv--initial-load
+                        (let ((h (make-hash-table :test 'equal)))
+                          (puthash '(1 0 1) 4.0 h) h)))
+                   (daselt-abv--score layout "test" seq table wobj nil))))
+    (should (numberp plain))
+    ;; load-term = 0.5 * log(5)
+    (should (daselt-abv-tests--approx-equal
+             loaded (- plain (* 0.5 (log 5.0))) 1e-6))))
+
+(ert-deftest daselt-abv-weights-new-slots-default ()
+  "Fresh weights carry the C1/C2 defaults."
+  (let ((w (abv-weights)))
+    (should (= (oref w family-weight-bonus) 0.3))
+    (should (= (oref w initial-load-weight) 0.5))))
+
+(ert-deftest daselt-abv-weights-slot-fallback-for-unbound ()
+  "`daselt-abv--weights-slot' falls back for unbound slots."
+  (let ((w (abv-weights)))
+    (slot-makeunbound w 'initial-load-weight)
+    (should (= (daselt-abv--weights-slot w 'initial-load-weight 0.5) 0.5))
+    (should (= (daselt-abv--weights-slot nil 'family-weight-bonus 0.3) 0.3))))
 
 
 (provide 'daselt-abv-ergonomics-tests)

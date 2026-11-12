@@ -20,7 +20,32 @@
 (require 'daselt-abv-ergonomics)
 (require 'abv-language-table)
 (require 'abv-corpus-language-statistics)
+(require 'abv-morph-sort)
 (require 'abv-sublingual-table)
+
+(defun daselt-abv--parent-typing-graphs (layout language)
+  "Return the typing graphs of LANGUAGE's ancestor languages.
+LANGUAGE may be an `abv-sub-language'; every ancestor language
+in its `parent-language' chain contributes the graph filed under
+the ancestor's name in LAYOUT, closest parent first.  Plain
+languages yield nil."
+  (when (object-of-class-p language 'abv-sub-language)
+    (let ((graphs nil)
+          (seen (make-hash-table :test 'eq))
+          (cur language))
+      (while (and cur (eieio-object-p cur) (not (gethash cur seen)))
+        (puthash cur t seen)
+        (let* ((pname (abv-sublingual-table--language-parent-name cur))
+               (graph (and layout
+                           pname
+                           (alist-get pname (oref layout typing-graphs)
+                                      nil nil #'string=))))
+          (when graph (push graph graphs))
+          (setq cur (and pname
+                         (abv-sublingual-table--parent-language cur)))))
+      (nreverse graphs))))
+
+(declare-function daselt-bind--get-unique-layout-match "daselt-bind")
 
 ;;;; Assignment
 
@@ -117,10 +142,7 @@ typings avoid coordinates already used by the parent graph."
                        layout language))
         (user-error "No graph found for %s in %s"
                     (oref language name) (oref layout name))))
-    (let* ((parent-graph (and (object-of-class-p language
-                                                 'abv-sub-language)
-                              (abv-sublingual-table--parent-typing-graph
-                               layout language)))
+    (let* ((parent-graphs (daselt-abv--parent-typing-graphs layout language))
            (affix-result nil)
            (root-result nil))
       (let ((daselt-abv--layout-match-cache (make-hash-table :test 'equal)))
@@ -162,9 +184,11 @@ typings avoid coordinates already used by the parent graph."
                                             (not (abv-language-abstraction
                                                   morph language)))))
                                  morphs)))
-                       (taken (and parent-graph
-                                   (slot-boundp parent-graph table-symbol)
-                                   (slot-value parent-graph table-symbol))))
+                       (taken (delq nil
+                                   (mapcar (lambda (g)
+                                             (and (slot-boundp g table-symbol)
+                                                  (slot-value g table-symbol)))
+                                           parent-graphs))))
               (push (cons type
                           (abv-set-typings
                            placevals
@@ -174,7 +198,7 @@ typings avoid coordinates already used by the parent graph."
                            :morphs typed-morphs
                            :reset reset
                            :layout layout
-                           :taken-tables (and taken (list taken))))
+                           :taken-tables taken))
                     affix-result)))
           (dolist (morph (cl-remove-if-not
                           (lambda (cell) (eq (cdr cell) 'root))
@@ -188,11 +212,12 @@ typings avoid coordinates already used by the parent graph."
                             (oref stats shared-affix-frequencies))
                            language nil
                            :reset reset
-                           :taken-tables (and parent-graph
-                                              (slot-boundp parent-graph
-                                                           'root-table)
-                                              (list (oref parent-graph
-                                                          root-table)))))
+                           :taken-tables
+                           (delq nil
+                                 (mapcar (lambda (g)
+                                           (and (slot-boundp g 'root-table)
+                                                (oref g root-table)))
+                                         parent-graphs))))
                     root-result)))
           (cons (cons 'root (nreverse root-result))
                 (nreverse affix-result)))))))
@@ -280,59 +305,80 @@ STATUS-SYMBOL is an optional progress tracker used by `abv-run-in-background'."
            (rwf (ignore-errors (oref stats root-word-frequency)))
            (cue-table (oref graph cue-table))
            (root-table (oref graph root-table))
-            (ordered-3l (when (and (listp rwf) (> (length rwf) 0))
-                          (let ((freq (abv-layout-alist->hash rwf)))
-                            (cl-sort (cl-remove-if-not
-                                      (lambda (r)
-                                                      (or (and (<= 1 (length r) 3)
-                                               (abv-language-word-p lang r))
-                                          (save-match-data
-                                                          (string-match (rx string-start
-                                                              (group not-newline
-                                                                     not-newline
-                                                                     not-newline)
-                                                              "\["
-                                                              (+ (not "\]"))
-                                                              "\]?"
-                                                              string-end)
-                                                          r))))
-                                      (mapcar #'car rwf))
-                                     (lambda (a b)
-                                       ;; One-letter words join the
-                                       ;; cue race penalized (log-2.0
-                                       ;; in the frequency score ≈
-                                       ;; a tenth of the raw count
-                                       ;; here): "and" claims the
-                                       ;; best single symbols before
-                                       ;; "a" does.
-                                       (let ((fa (/ (gethash a freq 0)
-                                                    (if (= 1 (length a)) 10.0 1)))
-                                             (fb (/ (gethash b freq 0)
-                                                    (if (= 1 (length b)) 10.0 1))))
-                                         (> fa fb)))))))
-           (rwf-hash (when (and (listp rwf) (> (length rwf) 0))
-                       (abv-layout-alist->hash rwf)))
-           ;; Mixed allocation priority: the WORD frequency of a
-           ;; root dominates (the word's own typing key is what
-           ;; the user types most; constituent morph typings can
-           ;; always be trimmed inside longer keys), while the
-           ;; MORPH frequency keeps frequently-built compounds
-           ;; and shared morphs competitive with a smaller
-           ;; weight.
-           (order-key (lambda (root)
-                        (let* ((rfc (or (cdr (assoc root rf #'equal)) 0))
-                               (wfc (or (and rwf-hash
-                                             (gethash root rwf-hash))
-                                        0)))
-                          (+ (* 0.7 (log (1+ wfc)))
-                             (* 0.3 (log (1+ rfc)))))))
+           ;; A3 (usage feedback): blend the live usage counts of
+           ;; the owning table's words into the statistics' word
+           ;; frequencies, so the ranking seats what the user
+           ;; actually types.
+           (usage (daselt-abv--usage-counts table))
+           (_(and stats
+                  (abv-corpus-language--ensure-word-frequency
+                   stats (daselt-abv--table-words table))))
+           (word-freq (and (slot-boundp stats 'word-frequency)
+                           (oref stats word-frequency)))
+           (_(when (and usage word-freq)
+               (maphash (lambda (w n)
+                          (puthash w (+ n (gethash w word-freq 0)) word-freq))
+                        usage)))
+           ;; A4 (one ranking function): the benefit score of
+           ;; `abv-morph--sequence-frequency-score' orders both
+           ;; the cue race and the root pass, so graph and
+           ;; distillate levels cannot disagree about what is
+           ;; frequent.  One-letter words keep their explicit
+           ;; log-2 handicap: they also type literally, so their
+           ;; cues are worth less ("and" claims the best single
+           ;; symbols before "a" does).
+           (benefit (lambda (root)
+                      (let ((s (or (abv-morph--sequence-frequency-score
+                                    `((,root . root)) stats)
+                                   0.0)))
+                        (if (= 1 (length root)) (- s 2.0) s))))
+           (benefits (let ((h (make-hash-table :test 'equal)))
+                       (dolist (cell (append (and (listp rwf) rwf)
+                                             (and (listp rf) rf)))
+                         (let ((r (car cell)))
+                           (unless (gethash r h)
+                             (puthash r (funcall benefit r) h))))
+                       h))
+           (ordered-3l (when (and (listp rwf) (> (length rwf) 0))
+                         (cl-sort
+                          (cl-remove-if-not
+                           (lambda (r)
+                             (or (and (<= 1 (length r) 3)
+                                      (abv-language-word-p lang r))
+                                 (save-match-data
+                                  (string-match
+                                   (rx string-start
+                                       (group not-newline
+                                              not-newline
+                                              not-newline)
+                                       "\["
+                                       (+ (not "\]"))
+                                       "\]?"
+                                       string-end)
+                                   r))))
+                           ;; Racer candidates come from the
+                           ;; statistics AND from the owning
+                           ;; table's own words: morph-inventory
+                           ;; drift can drop words ("for"
+                           ;; consolidated into "for[e]?") that
+                           ;; the user still types with high
+                           ;; counts.
+                           (delete-dups
+                            (append (mapcar #'car rwf)
+                                    (daselt-abv--table-words table))))
+                          (lambda (a b)
+                            (> (gethash a benefits -1e9)
+                               (gethash b benefits -1e9))))))
+           ;; C2 (family weights): root-frequency as family weight
+           ;; source for the seating bonus.
+           (fam-weights (or (and (listp rf)
+                                 (abv-layout-alist->hash rf))
+                            (make-hash-table :test 'equal)))
            (ordered (when (and (listp rf) (> (length rf) 0))
                       (cl-sort (copy-sequence rf)
                                (lambda (a b)
-                                 (> (funcall order-key (car a))
-                                    (funcall order-key (car b)))))))
-           (weights (oref layout weights))
-           (letter-freq (oref weights letter-weights)))
+                                 (> (gethash (car a) benefits -1e9)
+                                    (gethash (car b) benefits -1e9)))))))
 
     (abv-refresh lang)
     (if reset (setq daselt-abv-untyped nil))
@@ -375,53 +421,98 @@ STATUS-SYMBOL is an optional progress tracker used by `abv-run-in-background'."
             "3-length words"))
 
     ;; Phase 1: Promote frequent short words (two and three
-    ;; letters, frequency-ordered) to cues from
+    ;; letters, benefit-ordered) to cues from
     ;; root-word-frequency.  Staged one-letter words from the
     ;; table's hidden obarray join the race too: they were never
     ;; roots, so root-word-frequency has no entry for them (they
     ;; enter with a zero count and thus claim the LAST single
     ;; symbols, after every counted word).
-    (let ((daselt-abv--layout-match-cache (make-hash-table :test 'equal)))
-      (let ((staged-1l
-             (and table
-                  (slot-exists-p table 'hidden-obarray)
-                  (slot-boundp table 'hidden-obarray)
-                  (let ((out nil))
-                    (mapatoms (lambda (sym)
-                                (when (and (boundp sym)
-                                           (stringp (symbol-value sym))
-                                           (= 1 (length (symbol-value sym))))
-                                  (push (symbol-value sym) out)))
-                              (oref table hidden-obarray))
-                    out))))
-        (when staged-1l
-          (setq ordered-3l
-                (append ordered-3l
-                        (cl-remove-if
-                         (lambda (w) (member w ordered-3l))
-                         staged-1l)))))
-      (when ordered-3l
-        (let ((budget (length (oref layout standalone-placevals))))
-          (dolist (r ordered-3l)
-            (when (< (hash-table-count cue-table) budget)
-              (abv-plain-value
-               (abv-typed-layout-type-root
-                layout r root-table separators
-                (oref stats shared-affix-frequencies)
-                lang cue-table)))
-            (when status-symbol
-              (cl-incf (slot-value status-symbol 'current-count))))))
+    (let ((daselt-abv--layout-match-cache (make-hash-table :test 'equal))
+          (daselt-abv--family-weights fam-weights)
+          (daselt-abv--initial-load nil)
+          (budget (length (oref (oref layout placevals) standalone-placevals)))
+          (staged-1l
+           (and table
+                (slot-exists-p table 'hidden-obarray)
+                (slot-boundp table 'hidden-obarray)
+                (let ((out nil))
+                  (mapatoms
+                   (lambda (sym)
+                     (when (and (boundp sym)
+                                (stringp (symbol-value sym))
+                                (= 1 (length (symbol-value sym))))
+                       (push (symbol-value sym) out)))
+                   (oref table hidden-obarray))
+                   out)))
+          (alpha (daselt-abv--weights-slot
+                  (and (slot-exists-p layout 'weights)
+                       (slot-boundp layout 'weights)
+                       (oref layout weights))
+                  'initial-load-weight 0.5)))
+      (when staged-1l
+        (setq ordered-3l
+              (append ordered-3l
+                      (cl-remove-if
+                       (lambda (w) (member w ordered-3l))
+                       staged-1l))))
+      ;; Reserve cue slots for the staged one-letter words:
+      ;; ordered-3l alone can exceed the standalone budget
+      ;; (observed 348 racers for 207 slots), which starved the
+      ;; appended entries completely.  Counted words race for the
+      ;; reduced budget; the one-letter words claim last,
+      ;; unconditionally within the full budget.
+      (dolist (r ordered-3l)
+        (unless (member r staged-1l)
+          (when (< (hash-table-count cue-table)
+                   (- budget (length staged-1l)))
+            (abv-plain-value
+             (abv-typed-layout-type-root
+              layout r root-table separators
+              (oref stats shared-affix-frequencies)
+              lang cue-table))))
+        (when status-symbol
+          (cl-incf (slot-value status-symbol 'current-count))))
+      (dolist (w staged-1l)
+        (when (< (hash-table-count cue-table) budget)
+          (abv-plain-value
+           (abv-typed-layout-type-root
+            layout w root-table separators
+            (oref stats shared-affix-frequencies)
+            lang cue-table))))
 
-    ;; Phase 2: Generate deep structures for all remaining roots from root-frequency.
+      ;; Phase 2: Generate deep structures for all remaining
+      ;; roots, benefit-ordered.  With a positive
+      ;; initial-load-weight (C1) a second pass re-seats every
+      ;; root against the initial-cell load built by the first
+      ;; pass, spreading compound initials across cells.
       (when ordered
-        (dolist (cell ordered)
-          (let ((root (car cell)))
-            (unless (gethash root cue-table)
-              (abv-typed-layout-type-root
-               layout root root-table separators
-               (oref stats shared-affix-frequencies) lang)))
-          (when status-symbol
-            (cl-incf (slot-value status-symbol 'current-count))))))
+        (dolist (pass (if (> alpha 0) '(seed spread) '(seed)))
+          (when (eq pass 'spread)
+            (let ((load (make-hash-table :test 'equal)))
+              (maphash (lambda (root v)
+                         (let ((cell (car (daselt-abv--typing-value-coords
+                                           v))))
+                           (when cell
+                             (puthash cell
+                                      (+ (gethash cell load 0)
+                                         (gethash root fam-weights 0))
+                                      load))))
+                       root-table)
+              (setq daselt-abv--initial-load load))
+            (clrhash root-table)
+            (maphash (lambda (k v) (puthash k v root-table))
+                     cue-table))
+          (dolist (cell ordered)
+            (let ((root (car cell)))
+              (unless (gethash root cue-table)
+                (abv-typed-layout-type-root
+                 layout root root-table separators
+                 (oref stats shared-affix-frequencies) lang)))
+            (when status-symbol
+              (cl-incf (slot-value status-symbol 'current-count))))
+        ;; B1 (churn rebalance): re-choose affix symbols against
+        ;; the usage-weighted layer families of their hosts.
+        (daselt-abv--rebalance-affixes layout graph table))))
     graph))
 
 ;;;; Single-coordinate assignment helper
@@ -453,28 +544,210 @@ order. If none are free, choose by usage then ergonomic. Return coordinate."
              do (setq chosen-coord base) (cl-return)
              when chosen-coord do (cl-return))
     (unless chosen-coord
-      (cl-loop for L in letters-sorted
-               for base = (gethash L letter-base)
-               when base do
-               (let ((cands (abv-layout-neighbors layout base :layers layers)))
-                 (cl-loop for coord in cands
-                          for found = (gethash coord preferred-hash)
-                          when (and found
-                                    (not (cl-member coord separators
-                                                    :test (lambda (coords sep)
-                                                            (= (string-to-char
-                                                                (daselt-coords-binding
-                                                                 coords))
-                                                               sep))))
-                                    (<= (gethash coord counts-hash 0) 0))
-                          do (setq chosen-coord coord) (cl-return)))
-               when chosen-coord do (cl-return)))
+      ;; B2 (scored neighbors): keep the column-first walk as the
+      ;; candidate order (same-finger memorization), but among
+      ;; the free candidates pick the best-scored one -- letter
+      ;; match first, then ergonomic cost -- instead of the
+      ;; literally-first free coordinate.
+      (let ((cands nil))
+        (cl-loop for L in letters-sorted
+                 for base = (gethash L letter-base)
+                 when base do
+                   (dolist (coord (abv-layout-neighbors layout base :layers layers))
+                     (when (and (gethash coord preferred-hash)
+                                (<= (gethash coord counts-hash 0) 0)
+                                (not (cl-member coord separators
+                                                :test (lambda (coords sep)
+                                                        (= (string-to-char
+                                                            (daselt-coords-binding
+                                                             coords))
+                                                           sep)))))
+                       (push coord cands)))
+                 when (> (length cands) 11) do (cl-return))
+        (when cands
+          (setq chosen-coord
+                (car (cl-sort cands #'<
+                              :key (lambda (coord)
+                                     (let ((binding (daselt-coords-binding coord)))
+                                       (+ (if (member (daselt-abv--down binding)
+                                                      letters)
+                                              0.0 1.0)
+                                          (daselt-abv--erg-score coord))))))))))
     (unless chosen-coord
       (let ((free (daselt-abv--free-candidates preferred-hash counts-hash)))
         (setq chosen-coord (if free (car (cl-sort free #'< :key #'daselt-abv--erg-score))
                              (daselt-abv--choose-fallback preferred-hash counts-hash)))))
     (cl-incf (gethash chosen-coord counts-hash 0))
     chosen-coord))
+
+(defun daselt-abv--layer-family (layer)
+  "Return the layer-pair family keyword of LAYER.
+The Daselt layer pairs are (1 . 2), (4 . 3), (5 . 6), (8 . 7);
+families share one hold modifier, so cross-family adjacent keys
+churn modifiers (see `daselt-abv--pair-units' layer-switch
+penalty)."
+  (cond ((memql layer '(1 2)) 'base)
+        ((memql layer '(4 3)) 'four)
+        ((memql layer '(5 6)) 'five)
+        ((memql layer '(8 7)) 'eight)
+        (t nil)))
+
+(defun daselt-abv--table-words (table)
+  "Collect the word strings of TABLE's visible and hidden obarrays."
+  (let ((words nil))
+    (dolist (oa (list (and table (slot-boundp table 'obarray)
+                           (oref table obarray))
+                      (and table (slot-exists-p table 'hidden-obarray)
+                           (slot-boundp table 'hidden-obarray)
+                           (oref table hidden-obarray))))
+      (when (obarrayp oa)
+        (mapatoms (lambda (sym)
+                    (when (and (boundp sym)
+                               (stringp (symbol-value sym))
+                               (>= (length (symbol-value sym)) 2))
+                      (push (symbol-value sym) words)))
+                  oa)))
+    words))
+
+(defun daselt-abv--usage-counts (table)
+  "Hash expansion string -> usage count over TABLE's obarrays.
+A3 (usage feedback): the live counts of what the user actually
+types blend into the statistics' word frequencies during graph
+generation.  Return nil when TABLE is nil."
+  (and table
+       (let ((h (make-hash-table :test 'equal)))
+         (dolist (oa (list (and (slot-boundp table 'obarray)
+                                (oref table obarray))
+                           (and (slot-exists-p table 'hidden-obarray)
+                                (slot-boundp table 'hidden-obarray)
+                                (oref table hidden-obarray))))
+           (when (obarrayp oa)
+             (mapatoms (lambda (sym)
+                         (when (and (boundp sym)
+                                    (stringp (symbol-value sym)))
+                           (puthash (symbol-value sym)
+                                    (+ (or (get sym 'count) 0)
+                                       (gethash (symbol-value sym) h 0))
+                                    h)))
+                       oa)))
+         h)))
+
+(defun daselt-abv--rebalance-affixes (layout graph table)
+  "Re-choose affix symbols to minimize cross-family layer churn.
+B1 (churn rebalance): for every affix of GRAPH's prefix, suffix
+and infix tables, collect a usage-weighted histogram of the layer
+families appearing in the keys of TABLE entries whose
+morph-sequence contains the affix, ignoring signs equal to the
+affix's own binding.  The dominant family is the affix's
+preferred family; when the current coordinate sits on another
+family and a free coordinate of the preferred family exists
+\(unused by any graph table), the affix moves there, choosing
+among free candidates by letter match first, then ergonomic
+score.  Return the number of affixes moved."
+  (when (and table (slot-boundp table 'obarray) (obarrayp (oref table obarray)))
+    (let* ((sign-coord (let ((h (make-hash-table :test 'equal)))
+                         (dolist (pv (oref (oref layout placevals)
+                                           standard-placevals))
+                           (puthash (cdr pv) (car pv) h))
+                         h))
+           (occupied (make-hash-table :test 'equal))
+           (slots '(prefix-table suffix-table infix-table))
+           (affix-coord (make-hash-table :test 'equal)) ; (slot . affix) -> coord
+           (hist (make-hash-table :test 'equal))        ; (slot . affix) -> fam -> weight
+           (moved 0))
+      ;; Occupancy: every coordinate bound in any graph table.
+      (dolist (slot slots)
+        (let ((tbl (slot-value graph slot)))
+          (maphash (lambda (affix v)
+                     (let ((c (car (daselt-abv--typing-value-coords v))))
+                       (when c
+                         (puthash c t occupied)
+                         (puthash (cons slot affix) c affix-coord))))
+                   tbl)))
+      (maphash (lambda (_root v)
+                 (let ((c (car (daselt-abv--typing-value-coords v))))
+                   (when c (puthash c t occupied))))
+               (oref graph root-table))
+      ;; Host histograms from the live table.
+      (mapatoms
+       (lambda (sym)
+         (when (and (boundp sym) (stringp (symbol-value sym))
+                    (get sym :morph-sequence) (listp (get sym :morph-sequence)))
+           (let* ((seq (get sym :morph-sequence))
+                  (cnt (1+ (or (get sym 'count) 0)))
+                  (key (symbol-name sym)))
+             (dolist (cell seq)
+               (let ((slot (pcase (cdr cell)
+                             ('prefix 'prefix-table)
+                             ('suffix 'suffix-table)
+                             ('infix 'infix-table)
+                             (_ nil))))
+                 (when slot
+                   (let* ((own (gethash (cons slot (car cell)) affix-coord))
+                          (own-sign (and own (daselt-coords-binding own)))
+                          (slot-h (or (gethash (cons slot (car cell)) hist)
+                                      (let ((h (make-hash-table :test 'eq)))
+                                        (puthash (cons slot (car cell)) h hist)
+                                        h))))
+                     (dolist (ch (append key nil))
+                       (let* ((coord (gethash (string ch) sign-coord))
+                              (fam (and coord (daselt-abv--layer-family
+                                               (nth 0 coord)))))
+                         (when (and fam
+                                    (not (and own-sign
+                                              (string= (string ch) own-sign))))
+                           (puthash fam (+ cnt (gethash fam slot-h 0))
+                                    slot-h)))))))))))
+       (oref table obarray))
+      ;; Move affixes onto their dominant family when free cells allow.
+      (dolist (slot slots)
+        (let ((tbl (slot-value graph slot)))
+          (maphash
+           (lambda (affix v)
+             (let* ((cur (car (daselt-abv--typing-value-coords v)))
+                    (slot-h (gethash (cons slot affix) hist))
+                    (best-fam
+                     (and slot-h
+                          (let ((best nil) (best-w -1.0))
+                            (maphash (lambda (fam w)
+                                       (when (> w best-w)
+                                         (setq best-w w)
+                                         (setq best fam)))
+                                     slot-h)
+                            best)))
+                    (cur-fam (and cur (daselt-abv--layer-family (nth 0 cur)))))
+               (when (and best-fam cur-fam (not (eq best-fam cur-fam)))
+                 (let* ((letters (daselt-abv--affix-letters affix))
+                        (cands
+                         (cl-remove-if-not
+                          (lambda (pv)
+                            (let ((coord (car pv)))
+                              (and (eq (daselt-abv--layer-family (nth 0 coord))
+                                       best-fam)
+                                   (or (not (gethash coord occupied))
+                                       (equal coord cur)))))
+                          (oref (oref layout placevals) standard-placevals))))
+                   (setq cands
+                         (cl-sort cands
+                                  (lambda (a b) (< (daselt-abv--affix-cand-key
+                                                    letters a)
+                                                   (daselt-abv--affix-cand-key
+                                                    letters b)))))
+                   (when (and cands (not (equal (caar cands) cur)))
+                     (puthash cur nil occupied)
+                     (puthash (caar cands) t occupied)
+                     (puthash affix (caar cands) tbl)
+                     (puthash (cons slot affix) (caar cands) affix-coord)
+                     (cl-incf moved))))))
+           tbl)))
+      moved)))
+
+(defun daselt-abv--affix-cand-key (letters pv)
+  "Sort key for affix candidate PV: letter match, then ergonomic score."
+  (let* ((binding (cdr pv))
+         (matched (member (daselt-abv--down binding) letters)))
+    (- (if matched 0 1)
+       (daselt-abv--erg-score (car pv)))))
 
 
 ;;;; Root typing via ring-search
@@ -544,7 +817,7 @@ It stores and returns the chosen deep structure as a list of coordinate tuples
               (base3-seqs nil)
               (root-coord-set
                (let ((ht (make-hash-table :test 'equal)))
-                 (dolist (pv (oref layout root-placevals) ht)
+                 (dolist (pv (oref (oref layout placevals) root-placevals) ht)
                    (puthash (car pv) t ht))))
 
               ;; Pre-calculate valid sequence set for fast lookup
@@ -682,10 +955,7 @@ for LANGUAGE.
 
 If no typing can be found for a morph, uses the empty string."
       (let* ((graph (abv-typed-layout-language-typing-graph layout language))
-         (parent-graph (and (object-of-class-p language
-                                               'abv-sub-language)
-                            (abv-sublingual-table--parent-typing-graph
-                             layout language)))
+         (parent-graphs (daselt-abv--parent-typing-graphs layout language))
          (in-cue (and (not not-cued)
                       (= 1 (length seq))
                       (= 3 (length (caar seq)))))
@@ -722,7 +992,7 @@ If no typing can be found for a morph, uses the empty string."
                                       ;; pass covers morphs whose stored
                                       ;; form is threaded (e.g. root
                                       ;; "fini" for plain "fine").
-                                      (list graph parent-graph))))
+                                      (cons graph parent-graphs))))
                              (plain-typing (abv-plain-value typing)))
                       (cond
                        ((not typing)
@@ -773,7 +1043,7 @@ graph provides the missing pieces."
   (let ((own (cl-call-next-method)))
     (if (daselt-base-string-exists-and-nonempty own)
         own
-      (or (when-let ((parent (oref language parent-language)))
+      (or (when-let* ((parent (oref language parent-language)))
             (ignore-errors
               (abv-typed-layout-morph-sequence-string seq layout parent
                                                       :not-cued not-cued)))
@@ -855,7 +1125,9 @@ and (6 2 0) are translated into printable Unicode separators."
                  (abv-typed-layout-morph-typing morph layout
                                                 language :in-cue
                                                 in-cue))))
-    (if typing (cond ((equal typing '(4 2 0))
+    (if typing (cond ((stringp typing)
+                      typing)
+                     ((equal typing '(4 2 0))
                       "␠")
                      ((equal typing '(6 2 0))
                       "␟")
@@ -920,13 +1192,16 @@ some letters (same string after `downcase'), and not be equal."
     -1))
 
 
-(defvar daselt-abv--variant-layer-order '(1 2 5 6 3 4 8 7)
-  "Layers tried for letter variants, most letter-like first.
-The base letter layer (1) comes first — a Greek or shifted deep
-can vary BACK to its plain letter (T -> t, ι -> i) — then the
-case-shift partner (2), the Greek layers (5, 6), the math layers
-(3, 4), arrows (8) and emoji (7) last: an emoji same-length
-variant still beats a longer key.")
+(defvar daselt-abv--variant-layer-order '(1 2 4 3 5 6 8 7)
+  "Layers tried for letter variants, by mnemonic value.
+Every layer counts as \"close enough\" to its base key — the
+memorization goes by LAYOUT GEOMETRY (\"r shifted by three
+layers\"), not by glyph optics — but nearer layers are worth
+more.  The order follows the layer pairs ((1 . 2) (4 . 3)
+(5 . 6) (8 . 7)), each pair's lower layer first: base letters,
+case shift, then the math pair, the Greek pair, arrows and
+emoji last.  An emoji same-length variant still beats a longer
+key.")
 
 (defvar daselt-abv--mnemonic-cache (make-hash-table :test 'equal)
   "Memo for `abv-typed-layout--mnemonic-strings': (STRING .
@@ -934,7 +1209,7 @@ LENGTH) -> results.  The layout is fixed per session; repack
 sweeps re-ask the same words repeatedly.")
 
 (cl-defmethod abv-typed-layout--mnemonic-strings
-  ((_layout daselt-abv-layout) string length)
+  ((layout daselt-abv-layout) string length)
   "Daselt method: in-order letter subsequences of STRING.
 Every subsequence position must resolve to a layout symbol
 (`daselt-abv--unique-layout-match') whose placeval is an
@@ -946,7 +1221,7 @@ Memoized in `daselt-abv--mnemonic-cache'."
       (let ((cached (gethash key daselt-abv--mnemonic-cache 'miss)))
         (if (eq cached 'miss)
             (let ((res (daselt-abv--mnemonic-strings-compute
-                        _layout string length)))
+                        layout string length)))
               (puthash key res daselt-abv--mnemonic-cache)
               res)
           cached)))))
@@ -959,11 +1234,11 @@ letter through the recursive layout walk (~70ms uncached); a
 per-call dynamic cache still re-walks every letter for every
 word, which made the typing reset 20x slower.")
 
-(defun daselt-abv--mnemonic-strings-compute (_layout string length)
+(defun daselt-abv--mnemonic-strings-compute (layout string length)
   (let ((daselt-abv--layout-match-cache
          daselt-abv--letter-placeval-memo)
         (combos (daselt-abv--string-combinations string length length))
-        (rps (oref _layout single-symbol-placevals))
+        (rps (oref (oref layout placevals) single-symbol-placevals))
         (out nil))
     (dolist (combo combos)
       (let ((str (and (cl-every (lambda (elt)
@@ -974,8 +1249,158 @@ word, which made the typing reset 20x slower.")
           (push str out))))
     (nreverse out)))
 
+(defvar daselt-abv--mnemonic-variant-cap 256
+  "Maximum variant mnemonic strings per call.
+`abv-typed-layout--mnemonic-variant-strings' enumerates layer
+variants of the word's own letter subsequences; the list is
+capped so long words cannot blow up the candidate budget (the
+caller examines it under the shared typing-candidate budget
+anyway).")
+
+(defvar daselt-abv--mnemonic-variant-cache (make-hash-table :test 'equal)
+  "Memo for `abv-typed-layout--mnemonic-variant-strings':
+(STRING . LENGTH) -> results.  The layout is fixed per session.")
+
+(cl-defmethod abv-typed-layout--mnemonic-variant-strings
+  ((layout daselt-abv-layout) string length)
+  "Daselt method: layer variants of STRING's letter subsequences.
+Like `abv-typed-layout--mnemonic-strings', but individual symbols
+are swapped for other layers' bindings at the same coordinate
+(h -> H/eta/H-double-struck...): a word whose plain letter
+subsequences are all taken still types as itself (her -> hE or
+h-variant, not a deep pair like E-rho).  Combos run most
+prefix-like first; within a combo, single-position variants
+(rightmost position first) come before double-position ones, and
+layers follow `daselt-abv--variant-layer-order'.  At most
+`daselt-abv--mnemonic-variant-cap' strings are produced.
+Memoized in `daselt-abv--mnemonic-variant-cache'."
+  (when (and (stringp string) (<= 1 length (length string)))
+    (let ((key (cons string length)))
+      (let ((cached (gethash key daselt-abv--mnemonic-variant-cache 'miss)))
+        (if (eq cached 'miss)
+            (let ((res (daselt-abv--mnemonic-variant-strings-compute
+                        layout string length)))
+              (puthash key res daselt-abv--mnemonic-variant-cache)
+              res)
+          cached)))))
+
+(defun daselt-abv--mnemonic-variant-strings-compute (layout string length)
+  "Return the ordered variant strings for STRING at LENGTH.
+See `abv-typed-layout--mnemonic-variant-strings' for the ordering."
+  (let* ((daselt-abv--layout-match-cache
+          daselt-abv--letter-placeval-memo)
+         (combos (daselt-abv--string-combinations string length length))
+         (rps (oref (oref layout placevals) single-symbol-placevals))
+         (assignable (let ((ht (make-hash-table :test 'equal)))
+                       (dolist (pv rps ht)
+                         (puthash (cdr pv) t ht))))
+         (seen (make-hash-table :test 'equal))
+         (out nil))
+    (cl-block daselt-abv--mnemvar-done
+      (dolist (combo combos)
+        ;; Only combos whose base placevals are assignable symbols,
+        ;; matching the plain mnemonic tier's filter.
+        (when (cl-every (lambda (elt) (member (cdr elt) rps)) combo)
+          (let* ((coords (mapcar (lambda (elt) (car (cdr elt))) combo))
+                 (bnds (mapcar (lambda (elt) (cddr elt)) combo))
+                 ;; Variants per position: other layers' single-symbol
+                 ;; bindings at the same coordinate, layer order.
+                 (variants
+                  (mapcar
+                   (lambda (coord)
+                     (let ((vs nil))
+                       (dolist (L2 daselt-abv--variant-layer-order)
+                         (unless (= L2 (nth 0 coord))
+                           (let ((bnd (daselt-coords-binding
+                                       (list L2 (nth 1 coord)
+                                             (nth 2 coord)))))
+                             (when (and (stringp bnd)
+                                        (= 1 (length bnd))
+                                        (gethash bnd assignable))
+                               (push bnd vs)))))
+                       (nreverse vs)))
+                   coords))
+                 (emit
+                  (lambda (subs)
+                    (let ((str (apply #'concat
+                                      (cl-mapcar
+                                       (lambda (b v)
+                                         (or v b))
+                                       bnds subs))))
+                      (unless (or (gethash str seen)
+                                  ;; The plain subsequence itself is
+                                  ;; the plain tier's business.
+                                  (cl-every #'null subs))
+                        (puthash str t seen)
+                        (push str out)
+                        (when (>= (length out)
+                                  daselt-abv--mnemonic-variant-cap)
+                          (cl-return-from
+                           daselt-abv--mnemvar-done)))))))
+            ;; Single-position variants, rightmost position first.
+            (cl-loop for i from (1- length) downto 0
+                     do (dolist (v (nth i variants))
+                          (funcall emit
+                                   (let ((subs (make-list length nil)))
+                                     (setf (nth i subs) v)
+                                     subs))))
+            ;; Double-position variants (length >= 2 only).
+            (when (>= length 2)
+              (cl-loop for i2 from (1- length) downto 1
+                       do (cl-loop for i1 from (1- i2) downto 0
+                                   do (dolist (v2 (nth i2 variants))
+                                        (dolist (v1 (nth i1 variants))
+                                          (funcall emit
+                                                   (let ((subs
+                                                          (make-list
+                                                           length nil)))
+                                                     (setf (nth i1 subs) v1)
+                                                     (setf (nth i2 subs) v2)
+                                                     subs)))))))))))
+    (nreverse out)))
+
+(cl-defmethod abv-typed-layout--string-base-letters
+  ((layout daselt-abv-layout) string)
+  "Daselt method: per-symbol base-layer letters of STRING.
+Each symbol resolves through `daselt-abv--unique-layout-match' to
+its coordinate; the letter is the layer-1 binding there,
+downcased (rho -> r).  Symbols without a resolvable coordinate or
+without a letter base contribute nil.  Uses the session-persistent
+`daselt-abv--letter-placeval-memo' for the coordinate lookups."
+  (ignore layout)
+  (when (stringp string)
+    (let ((daselt-abv--layout-match-cache
+           daselt-abv--letter-placeval-memo))
+      (mapcar (lambda (i)
+                (let* ((pv (daselt-abv--unique-layout-match
+                            (substring string i (1+ i)))))
+                  (when pv
+                    (pcase-let ((`(,_L ,r ,c) (car pv)))
+                      (let ((base (daselt-coords-binding (list 1 r c))))
+                        (and (stringp base)
+                             (= 1 (length base))
+                             (<= ?a (downcase (aref base 0)) ?z)
+                             (downcase (aref base 0))))))))
+              (number-sequence 0 (1- (length string)))))))
+
+(cl-defmethod abv-typed-layout--single-symbol-strings
+  ((layout daselt-abv-layout))
+  "Daselt method: bindings of the assignable single-symbol placevals."
+  (mapcar #'cdr (oref (oref layout placevals) single-symbol-placevals)))
+
+(cl-defmethod abv-typed-layout--separator-strings
+  ((layout daselt-abv-layout))
+  "Daselt method: bindings of the separator placevals (␠, ␟).
+These layer bindings share coordinates with ordinary letters, so
+without an explicit exclusion the one-symbol pool and the
+same-position variant search would hand them out as keys (the
+word \"a\" once landed on \"a␟\")."
+  (and (slot-boundp layout 'separator-placevals)
+       (mapcar #'cdr (oref (oref layout placevals) separator-placevals))))
+
+
 (cl-defmethod abv-typed-layout--variant-strings
-  ((_layout daselt-abv-layout) string)
+  ((layout daselt-abv-layout) string)
   "Daselt method: same-position symbols of other layers.
 For each position (rightmost first) the symbol's coordinate is
 looked up and every other layer's binding at the SAME row/column
@@ -991,8 +1416,8 @@ layer-variation here must not smuggle them back in."
            (make-hash-table :test 'equal))
           (assignable
            (let ((ht (make-hash-table :test 'equal)))
-             (dolist (pv (oref _layout single-symbol-placevals) ht)
-               (puthash (cdr pv) t ht))))
+              (dolist (pv (oref (oref layout placevals) single-symbol-placevals) ht)
+                (puthash (cdr pv) t ht))))
           (out nil))
       (cl-loop for i from (1- (length string)) downto 0
                do (let* ((char (substring string i (1+ i)))
@@ -1014,6 +1439,33 @@ layer-variation here must not smuggle them back in."
       (nreverse out))))
 
 
+(defun daselt-abv--fresh-single-symbol-twin
+    (base-string layout taken-p)
+  "Return a free single-symbol layer twin of BASE-STRING, or nil.
+BASE-STRING must be one symbol long; the symbols at its position
+across all layers (case partners, Greek lookalikes, ...) are
+tried in ascending layer order, so an exhausted one-letter key
+degrades to a same-position twin before any two-symbol or
+separator fallback.  TAKEN-P is the free-string predicate."
+  (when (= 1 (length base-string))
+    (let* ((pv (oref (oref layout placevals)
+                     single-symbol-placevals))
+           (cell (cl-find-if (lambda (c)
+                               (string= (cdr c) base-string))
+                             pv)))
+      (when cell
+        (let ((row (nth 1 (car cell)))
+              (col (nth 2 (car cell))))
+          (cl-loop for other in (sort (copy-sequence pv)
+                                      (lambda (a b)
+                                        (< (nth 0 (car a))
+                                           (nth 0 (car b)))))
+                   when (and (= (nth 1 (car other)) row)
+                             (= (nth 2 (car other)) col)
+                             (not (string= (cdr other) base-string))
+                             (not (funcall taken-p (cdr other))))
+                   return (cdr other)))))))
+
 (defun daselt-abv--fresh-2symbol-candidate (root layout taken-p base-string)
   "Return a fresh free 2-symbol key string for ROOT, or nil.
 
@@ -1024,6 +1476,10 @@ Phase A tries the in-order letter pairs of ROOT's own spelling —
 most prefix-like first, then cheapest — so a colliding deep is
 replaced by a different mnemonic of the word itself.
 
+Phase A' then varies the LAYERS of those same letters
+(a/A/alpha...), ranked by ergonomic cost, so a mnemonic layer
+variant of the word wins over any arbitrary pair.
+
 Phase B scans the WHOLE valid 2-symbol space of the layout
 (root-placevals squared — roughly 40000 pairs) in ascending
 ergonomic cost, so any free pair anywhere on the keyboard
@@ -1031,7 +1487,7 @@ ergonomic cost, so any free pair anywhere on the keyboard
 of the base; an emoji pair is acceptable when it keeps the key at
 two symbols.  The scan stops as soon as no unvisited prefix can
 beat the best pair found."
-  (let* ((rps (oref layout root-placevals))
+  (let* ((rps (oref (oref layout placevals) root-placevals))
          ;; Phase A: mnemonic letter pairs of the root itself.
          (combos (daselt-abv--string-combinations root 2 2))
          (letter-pairs
@@ -1064,30 +1520,102 @@ beat the best pair found."
                             (or (< (nth 0 a) (nth 0 b))
                                 (and (= (nth 0 a) (nth 0 b))
                                      (< (nth 1 a) (nth 1 b))))))))
-        ;; Phase B: cheapest free pair over the whole space.
+        ;; Phase A': LAYER VARIANTS of the root's own letter pairs.
+        ;; The same physical keys on other layers (a/A/alpha...)
+        ;; keep the key mnemonic for the word while escaping taken
+        ;; base pairs.  Ranked by ergonomic cost of the variant
+        ;; placevals, so the cheapest layer flip wins before any
+        ;; arbitrary pair from the whole space - which would
+        ;; otherwise prefer cheap digits (e.g. "10") over
+        ;; memorable letter variants (e.g. "alpha-m" for "aim").
+        (let ((layer-variants
+               (lambda (pv)
+                 (delq pv
+                       (cl-remove-if-not
+                        (lambda (p)
+                          (equal (cdr (car p)) (cdr (car pv))))
+                        rps))))
+              (cands nil))
+          (dolist (combo combos)
+            (let* ((elt1 (car combo))
+                   (elt2 (cadr combo))
+                   (vs1 (cons (cdr elt1)
+                              (funcall layer-variants (cdr elt1))))
+                   (vs2 (cons (cdr elt2)
+                              (funcall layer-variants (cdr elt2)))))
+              (dolist (v1 vs1)
+                (dolist (v2 vs2)
+                  (let ((str (concat (cdr v1) (cdr v2))))
+                    (when (and (not (string= str base-string))
+                               (not (funcall taken-p str)))
+                      (push (list (apply #'+ (mapcar
+                                              (lambda (v)
+                                                (daselt-abv--erg-score
+                                                 (car v)))
+                                              (list v1 v2)))
+                                  str)
+                            cands)))))))
+          (nth 1 (car (sort cands
+                            (lambda (a b)
+                              (if (= (nth 0 a) (nth 0 b))
+                                  (string< (nth 1 a) (nth 1 b))
+                                (< (nth 0 a) (nth 0 b))))))))
+        ;; Phase B: cheapest free pair over the whole space, but
+        ;; pairs sharing a base letter with the root scan first —
+        ;; a fully arbitrary pair (digits, unrelated emoji) stays
+        ;; the last resort even at a lower ergonomic cost.
         (let* ((sorted
                 (sort (mapcar (lambda (pv)
                                 (cons (daselt-abv--erg-score (car pv)) pv))
                               rps)
                       (lambda (a b) (< (car a) (car b)))))
                (cmin (car (car sorted)))
-               (best nil))
-          (catch 'daselt-abv--fresh2-done
-            (dolist (a sorted)
-              (let ((ca (car a)))
-                ;; Nothing starting at A can still beat BEST.
-                (when (and best (> (+ ca cmin) (car best)))
-                  (throw 'daselt-abv--fresh2-done nil))
-                (catch 'daselt-abv--fresh2-row
-                  (dolist (b sorted)
-                    (let ((str (concat (cdr (cdr a)) (cdr (cdr b)))))
-                      (when (and (not (string= str base-string))
-                                 (not (funcall taken-p str)))
-                        ;; Inner loop is cost-ascending: the first
-                        ;; free partner is the cheapest for A.
-                        (setq best (cons (+ ca (car b)) str))
-                        (throw 'daselt-abv--fresh2-row nil))))))))
-          (cdr best)))))
+               (root-letters
+                (let ((ht (make-hash-table :test 'eql)))
+                  (dolist (ch (string-to-list (downcase (or root ""))))
+                    (when (and (>= ch ?a) (<= ch ?z))
+                      (puthash ch t ht)))
+                  ht))
+               (pv-letter
+                (lambda (pv)
+                  (pcase-let ((`(,_L ,r ,c) (car pv)))
+                    (let ((base (daselt-coords-binding (list 1 r c))))
+                      (and (stringp base)
+                           (= 1 (length base))
+                           (<= ?a (downcase (aref base 0)) ?z)
+                           (downcase (aref base 0)))))))
+               (letter-p
+                (lambda (pv)
+                  (and (gethash (funcall pv-letter pv) root-letters) t)))
+               (scan
+                (lambda (restrict-p)
+                  (let ((best nil))
+                    (catch 'daselt-abv--fresh2-done
+                      (dolist (a sorted)
+                        (let ((ca (car a)))
+                          ;; Nothing starting at A can still beat BEST.
+                          (when (and best (> (+ ca cmin) (car best)))
+                            (throw 'daselt-abv--fresh2-done nil))
+                          (when (or (not restrict-p)
+                                    (funcall letter-p (cdr a)))
+                            (catch 'daselt-abv--fresh2-row
+                              (dolist (b sorted)
+                                (when (or (not restrict-p)
+                                          (funcall letter-p (cdr b)))
+                                  (let ((str (concat (cdr (cdr a))
+                                                     (cdr (cdr b)))))
+                                    (when (and
+                                           (not (string= str base-string))
+                                           (not (funcall taken-p str)))
+                                      ;; Inner loop is cost-ascending: the
+                                      ;; first free partner is cheapest.
+                                      (setq best (cons (+ ca (car b)) str))
+                                      (throw 'daselt-abv--fresh2-row
+                                             nil)))))))))
+                    (cdr best))))))
+          (or (funcall scan t)
+              (funcall scan nil))))))
+
 
 
 
@@ -1104,6 +1632,17 @@ variant so typing-key generation never dead-ends."
         (error nil))
       (abv-typed-layout--numbered-sequence-string
        seq layout table taken-strings)))
+
+(defvar daselt-abv--embellish-ring-length-cap 12
+  "Maximum base length for the ring-embellishment search.
+
+Each ring variant validates every element against the layout's
+per-type placeval lists (an EIEIO `slot-value' plus a linear
+`member' per element, times ~3 position rings per base symbol):
+for long phrase bases the ring pass costs minutes and the variants
+it produces are barely distinguishable from the numbered fallback.
+Longer bases skip straight to the fresh-2symbol search (single
+roots) and the numbered fallback.")
 
 (cl-defmethod abv-typed-layout-embellished-sequence-string
   ((seq list) (layout daselt-abv-layout) (table abv-language-table)
@@ -1174,11 +1713,12 @@ string first (rightmost flip ahead), then ascending cost."
                        (t (> (daselt-abv--first-diff-index (cdr a) base-string)
                              (daselt-abv--first-diff-index (cdr b)
                                                            base-string)))))))))
-         final-string)
-    (unless onep
-      (catch 'found-unique
-        (let ((found-cands nil))
-          (dolist (ring embellishment-search-rings)
+          final-string)
+     (unless onep
+       (catch 'found-unique
+         (let ((found-cands nil))
+           (unless (> base-length daselt-abv--embellish-ring-length-cap)
+           (dolist (ring embellishment-search-rings)
             (let* ((embellished-typings
                     (daselt-abv--embellish base-data ring))
                    (embellished-pairs
@@ -1217,9 +1757,9 @@ string first (rightmost flip ahead), then ascending cost."
                                               pv-seq))
                                       str))))))
                       embellished-typings)))
-              (setq found-cands (append found-cands
-                                        (delq nil embellished-pairs)))))
-          (let* ((ordered (funcall order-cands found-cands))
+               (setq found-cands (append found-cands
+                                         (delq nil embellished-pairs))))))
+           (let* ((ordered (funcall order-cands found-cands))
                  (case-variants
                   (delq nil (mapcar (lambda (pair)
                                       (and (daselt-abv--case-variant-p
@@ -1262,7 +1802,7 @@ string first (rightmost flip ahead), then ascending cost."
                        (eq (cdr (car seq)) 'root))
               (let* ((root (car (car seq)))
                      (combos (daselt-abv--string-combinations root 3 3))
-                     (rps (oref layout root-placevals)))
+                     (rps (oref (oref layout placevals) root-placevals)))
                 (dolist (combo combos)
                   (let ((str (and (cl-every (lambda (elt)
                                               (member (cdr elt) rps))
@@ -1289,7 +1829,45 @@ string first (rightmost flip ahead), then ascending cost."
                       (unless (funcall taken-p emb)
                         (setq final-string emb)
                         (throw 'found-unique t))))
-               do (cl-incf i))))))
+               do (cl-incf i)))))))
+      ;; Single-symbol bases (ONEP) never entered the ring
+      ;; search above, but they deserve the same mnemonic
+      ;; rescue: first a single-symbol LAYER TWIN of the base
+      ;; (same position, another layer — the case-shifted or
+      ;; Greek-lookalike partner), then a fresh 2-symbol
+      ;; combination of the root's own letters (layer variants
+      ;; included), then 3-symbol combinations, BEFORE the
+      ;; separator/numbered fallbacks fire - otherwise a
+      ;; single-letter base with exhausted separator suffixes
+      ;; degrades to the numbered fallback with an empty base
+      ;; ("aim" -> "10" instead of a letter variant like "αι"),
+      ;; or straight to a separator key ("I" -> "i\u241F"
+      ;; instead of the iota twin).
+      (when (and onep
+                 (= (length seq) 1)
+                 (eq (cdr (car seq)) 'root)
+                 (not final-string))
+        (or (setq final-string
+                  (daselt-abv--fresh-single-symbol-twin
+                   base-string layout taken-p))
+            (setq final-string
+                  (daselt-abv--fresh-2symbol-candidate
+                   (car (car seq)) layout taken-p base-string))
+            (let* ((root (car (car seq)))
+                   (combos (daselt-abv--string-combinations root 3 3))
+                   (rps (oref (oref layout placevals) root-placevals)))
+              (dolist (combo combos)
+                (unless final-string
+                  (let ((str (and (cl-every
+                                   (lambda (elt)
+                                     (member (cdr elt) rps))
+                                   combo)
+                                  (mapconcat (lambda (elt) (cddr elt))
+                                             combo))))
+                    (when (and str
+                               (not (string= str base-string))
+                               (not (funcall taken-p str)))
+                      (setq final-string str))))))))
       (or final-string
           (let* ((bs (apply #'concat
                             (mapcar (lambda (elt) (cddr elt))
@@ -1302,7 +1880,7 @@ string first (rightmost flip ahead), then ascending cost."
                  do (let ((cand (format "%s\u241F%d" bs i)))
                       (unless (funcall taken-p cand)
                         (cl-return cand))
-                      (cl-incf i))))))))))
+                      (cl-incf i)))))))))
 
 (provide 'daselt-abv-typing)
 ;;; daselt-abv-typing.el ends here
