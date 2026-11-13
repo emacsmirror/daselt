@@ -1606,7 +1606,14 @@ beat the best pair found."
                                                      (cdr (cdr b)))))
                                     (when (and
                                            (not (string= str base-string))
-                                           (not (funcall taken-p str)))
+                                           (not (funcall taken-p str))
+                                           ;; Digits are structurally
+                                           ;; reserved (disambiguation
+                                           ;; suffixes); a fresh key
+                                           ;; must never start with
+                                           ;; one.
+                                           (not (and (>= (aref str 0) ?0)
+                                                     (<= (aref str 0) ?9))))
                                       ;; Inner loop is cost-ascending: the
                                       ;; first free partner is cheapest.
                                       (setq best (cons (+ ca (car b)) str))
