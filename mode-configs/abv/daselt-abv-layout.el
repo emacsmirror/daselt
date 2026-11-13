@@ -45,11 +45,20 @@
 (defvar daselt-abv-undistilled nil
   "List of rich morph sequences that failed to produce a valid distillate.")
 
-(defclass daselt-abv-layout (abv-typed-layout)
-  ((letter-frequency-alist :initarg :letter-frequency-alist :initform nil :type list)
-   (prefer-first-up-to :initarg :prefer-first-up-to :type (or boolean number) :initform 100 :documentation "Prefer to use the first letter up to this number of already assigned one-symbol deep-structures.
+(defclass daselt-abv-layout-options (abv-layout-options)
+  ((prefer-first-up-to :initarg :prefer-first-up-to :type (or boolean number)
+                       :initform 100
+                       :documentation "Prefer to use the first letter up to this number of already assigned one-symbol deep-structures.
 
 Only used by `abv-typed-layout-type-root'."))
+  :documentation "Options of a `daselt-abv-layout'.")
+
+(defclass daselt-abv-layout (abv-typed-layout)
+  ((letter-frequency-alist :initarg :letter-frequency-alist :initform nil :type list)
+   (options :initarg :options
+            :initform (make-instance 'daselt-abv-layout-options)
+            :documentation "All options of this layout; see the
+`daselt-abv-layout-options' class."))
   "Daselt-specific ABV layout class.
 
 This class inherits from `abv-typed-layout' but allows us to
@@ -109,16 +118,16 @@ Daselt. Also sets the default save file location."
                 (cdr (daselt-coords-coordinatize-layout
                       (symbol-value daselt-dfk-layout)))
                 2)))
-             (special-positions '((1 -1 -3) (1 -1 3) ; Separators for parsing
-                                  (3 1 0) ; Major mode prefix
-                                  (4 1 0) ; Capitalization prefix
-                                  (5 1 0) ; Name prefix
-                                  (6 1 0) ; Language prefix
-                                  (7 1 0) ; Minor mode prefix
-                                  (8 1 0) ; Function key
-                                  (4 -1 -2) ; LaTeX math-mode
-                                  (4 -1 2) ; Yasnippets
-                                  ))
+              (special-positions '((1 -1 -3) (1 -1 3) ; Separators for parsing
+                                   (3 1 0) ; Major mode prefix
+                                   (4 1 0) ; Capitalization prefix
+                                   (5 1 0) ; Name prefix
+                                   (6 1 0) ; Language prefix
+                                   (7 1 0) ; Function key
+                                   (8 1 0) ; Minor mode prefix
+                                   (4 -1 -2) ; LaTeX math-mode
+                                   (4 -1 2) ; Yasnippets
+                                   ))
              (standard-placevals (remove-positions
                                   special-positions
                                   (remove-signs '(morph-separator-signs
@@ -133,13 +142,13 @@ Daselt. Also sets the default save file location."
                                                   expansion-end-separator
                                                   syntax-separator)
                                                 candidate-placevals)))
-             (special-prefix-positions '((3 1 0) ; Major mode prefix
-                                         (4 1 0) ; Capitalization prefix
-                                         (5 1 0) ; Name prefix
-                                         (6 1 0) ; Language prefix
-                                         (7 1 0) ; Minor mode prefix
-                                         (8 1 0) ; Function key
-                                         ))
+              (special-prefix-positions '((3 1 0) ; Major mode prefix
+                                          (4 1 0) ; Capitalization prefix
+                                          (5 1 0) ; Name prefix
+                                          (6 1 0) ; Language prefix
+                                          (7 1 0) ; Function key
+                                          (8 1 0) ; Minor mode prefix
+                                          ))
              (prefix-placevals (remove-positions special-prefix-positions standard-placevals))
              (suffix-placevals standard-placevals)
              (infix-placevals standard-placevals)
@@ -602,6 +611,10 @@ Interactively, prompt for a variable named like \"daselt-abv-*-table\"."
     val))
 
 ;;;; Lookup methods
+
+(cl-defmethod tl--fresh-mnemonic-key ((layout daselt-abv-layout) string taken-p &optional base)
+  "Daselt fresh keys: two-symbol mnemonics of STRING's own letters."
+  (daselt-abv--fresh-2symbol-candidate string layout taken-p (or base "")))
 
 (cl-defmethod abv-layout-visualize-layer ((_layout daselt-abv-layout) table-id laycoord)
   ;; Base method retained below for generic layouts.
