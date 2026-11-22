@@ -310,7 +310,7 @@
  (("M-" . (1 0 -2)) . (if daselt-abv #'abv-add-expansion #'add-mode-abbrev))
  (("M-" . (1 0 -1)) . #'daselt-replace-string-backward)
  (("M-" . (1 0 1)) . #'replace-string)
- (("M-" . (1 0 2)) . (if daselt-abv #'abv-dwim #'inverse-add-mode-abbrev))
+ (("M-" . (1 0 2)) . (if daselt-abv #'abv-expand #'inverse-add-mode-abbrev))
  (("M-" . (1 0 3)) . (if daselt-abv #'abv-add-abv #'inverse-add-global-abbrev))
  (("M-" . (1 0 4)) . #'save-buffers-kill-emacs)
  (("M-" . (1 0 5)) . #'list-abbrevs)
