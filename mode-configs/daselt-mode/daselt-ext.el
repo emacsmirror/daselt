@@ -1,4 +1,4 @@
-;;; daselt-ext.del --- Not required to start daselt-mode, but bound to keys etc.  -*- lexical-binding: t; -*-
+;;; daselt-ext.el --- Not required to start daselt-mode, but bound to keys etc.  -*- lexical-binding: t; -*-
 
 ;; Copyright (C) 2025  Alexander Prähauser
 
@@ -34,15 +34,26 @@
 (require 'outline)
 
 (declare-function tempo-expand-if-complete "tempo.el")
+(declare-function daselt-bind-string "daselt-bind")
+(declare-function abv-expand "abv")
+(declare-function yas-expand "yasnippet")
+(declare-function yas-maybe-expand-abbrev-key-filter "yasnippet")
+(declare-function cdlatex--texmathp "cdlatex")
+(declare-function vterm-yank "vterm")
+(declare-function avy-act--follow-or-open "avy-act")
+(declare-function Info-next "info")
+(declare-function Info-prev "info")
+(declare-function pdf-view-rotate "pdf-view")
 
 ;; This is only called if daselt-abbrev-chain is t
 (declare-function abbrev-chain-with-syntax-table-and-combining-categories nil)
+(defvar daselt-abv)
 (defvar daselt-cdlatex)
 (defvar daselt-yasnippet)
+(defvar cdlatex-mode)
 (defvar cdlatex-command-alist-comb)
 (defvar daselt-special-read-answer-bindlist)
 (defvar daselt-base-definition-types-list)
-
 
 ;;;; Constants
 (defconst daselt-backward-command-list
@@ -61,6 +72,7 @@
   100
   "Number of backups `daselt-backup-file' should keep.")
 
+;;;; Customs
 (defcustom daselt-mode-tab-bar-status-functions
   '(tab-new tab-bar-new-tab)
   "Functions around which `daselt-mode-keep-tab-bar-status' should be
@@ -70,17 +82,121 @@ Only used if `daselt-mode-keep-tab-bar-status' is t."
   :type '(repeat function)
   :group 'daselt-mode)
 
+;;;;; Contexts of contextual commands
 (defcustom daselt-C-4-0-2-contexts-list
-  '((minibuffer-mode . minibuffer-complete-and-exit)
+  '((minibuffer-mode . daselt--minibuffer-C-4-0-2-action)
+    (abv-language-table-add-words-batch-mode
+     . abv-language-table-add-words-batch-finish)
+    (abv-vterm-compose-mode
+     . (lambda () (abv-vterm-compose-commit current-prefix-arg)))
+    (djvu-script-mode . djvu-view)
+    (djvu-image-mode . image-forward-hscroll)
     (special-mode . daselt-follow-in-other-window)
     (LaTeX-mode . (lambda () (latex/forward-environment 1)))
     (vterm-mode . vterm-send-tab)
     (emacs-lisp-mode . sp-next-sexp)
     (org-mode . daselt--org-C-4-0-2-action)
-    (gnus-article-mode . #'gnus-article-show-summary))
+    (gnus-article-mode . gnus-article-show-summary))
   "A list defining actions for `daselt-C-4-0-2' across different modes."
   :type '(repeat (cons symbol sexp))
   :group 'daselt-mode)
+
+(defcustom daselt-C-1-0-2-contexts-list
+  '((undo-tree-visualizer-mode . undo-tree-visualize-switch-branch-right)
+    (rectangle-mark-mode . (lambda () (rectangle-forward-char 1)))
+    (minibuffer-mode . daselt-move-right-or-exit)
+    (image-mode . (lambda () (image-forward-hscroll 1)))
+    (pdf-view-mode . (lambda () (image-forward-hscroll 1)))
+    (vterm-mode . vterm-send-right))
+  "Actions for `daselt-C-1-0-2' in different modes."
+  :type '(repeat (cons symbol sexp))
+  :group 'daselt-mode)
+
+(defcustom daselt-C-1-0--2-contexts-list
+  '((undo-tree-visualizer-mode . undo-tree-visualize-switch-branch-left)
+    (rectangle-mark-mode . (lambda () (rectangle-backward-char 1)))
+    (image-mode . (lambda () (image-backward-hscroll 1)))
+    (pdf-view-mode . (lambda () (image-backward-hscroll 1)))
+    (vterm-mode . vterm-send-left))
+  "Actions for `daselt-C-1-0--2' in different modes."
+  :type '(repeat (cons symbol sexp))
+  :group 'daselt-mode)
+
+(defcustom daselt-C-1-0--3-contexts-list
+  '((undo-tree-visualizer-mode . undo-tree-visualize-undo)
+    (vterm-copy-mode . previous-line)
+    (vterm-mode . vterm-send-up)
+    (minibuffer-mode . previous-line-or-history-element)
+    (rectangle-mark-mode . (lambda () (rectangle-previous-line 1)))
+    (pdf-view-mode . (lambda () (pdf-view-previous-line-or-previous-page 1)))
+    (image-mode . image-previous-line)
+    (eshell-hist-mode . eshell-previous-input))
+  "Actions for `daselt-C-1-0--3' across different modes."
+  :type '(repeat (cons symbol sexp))
+  :group 'daselt-mode)
+
+(defcustom daselt-C-1-0-3-contexts-list
+  '((undo-tree-visualizer-mode . undo-tree-visualize-redo)
+    (vterm-copy-mode . next-line)
+    (vterm-mode . vterm-send-down)
+    (minibuffer-mode . next-line-or-history-element)
+    (rectangle-mark-mode . (lambda () (rectangle-next-line 1)))
+    (pdf-view-mode . (lambda () (pdf-view-scroll-up-or-next-page 1)))
+    (image-mode . image-next-line)
+    (eshell-hist-mode . eshell-next-input))
+  "Actions for `daselt-C-1-0-3' across different modes."
+  :type '(repeat (cons symbol sexp))
+  :group 'daselt-mode)
+
+(defcustom daselt-C-1-0--4-contexts-list
+  '((pdf-view-mode . pdf-view-previous-page-command)
+    (minibuffer-mode . previous-line-or-history-element)
+    (image-mode . image-previous-frame)
+    (vterm-copy-mode . scroll-down-command)
+    (vterm-mode . vterm-send-prior))
+  "Actions for `daselt-C-1-0--4' across different modes."
+  :type '(repeat (cons symbol sexp))
+  :group 'daselt-mode)
+
+(defcustom daselt-C-1-0-4-contexts-list
+  '((pdf-view-mode . pdf-view-next-page-command)
+    (minibuffer-mode . next-line-or-history-element)
+    (image-mode . image-next-frame)
+    (vterm-copy-mode . scroll-up-command)
+    (vterm-mode . vterm-send-next))
+  "Actions for `daselt-C-1-0-4' across different modes."
+  :type '(repeat (cons symbol sexp))
+  :group 'daselt-mode)
+
+;;;; Functions
+;;;;; Context dispatch
+(defun daselt--funcall-first-mode-match (alist &optional default)
+  "Invoke the function associated with the first active mode in ALIST.
+
+The mode can be a major or minor mode.  If no match is found, DEFAULT
+is called instead."
+  (declare (ftype (function ((list (cons symbol function))
+                             &optional function)
+                            t)))
+  (let ((cmd (cl-loop for (mmode . mcmd) in alist
+                      if (or (and (boundp mmode)
+                                  (memq mmode minor-mode-list)
+                                  (symbol-value mmode))
+                             (derived-mode-p mmode))
+                      return mcmd
+                      finally return default)))
+    (funcall-interactively cmd)))
+
+(defun daselt--minibuffer-C-4-0-2-action ()
+  "Perform the minibuffer action for `daselt-C-4-0-2'.
+
+Run the command the minibuffer's local map binds to the invoking key,
+so that maps like `vertico-map' and `minibuffer-local-isearch-map' keep
+their binding below `daselt-mode-map'.  Without one, call
+`minibuffer-complete-and-exit'."
+  (let ((cmd (lookup-key (current-local-map) (this-command-keys-vector))))
+    (call-interactively
+     (if (commandp cmd) cmd #'minibuffer-complete-and-exit))))
 
 (defun daselt--org-C-4-0-2-action ()
   "Perform the Org mode action for `daselt-C-4-0-2'.
@@ -110,92 +226,17 @@ next item as appropriate.  Otherwise call `org-open-at-point-global'."
    (t
     (org-open-at-point-global))))
 
-(defcustom daselt-C-1-0-2-contexts-list
-  '((rectangle-mark-mode . (lambda () (rectangle-forward-char 1)))
-    (minibuffer-mode . daselt-move-right-or-exit)
-    (image-mode . (lambda () (image-forward-hscroll 1)))
-    (pdf-view-mode . (lambda () (image-forward-hscroll 1)))
-    (vterm-mode . vterm-send-right))
-  "Actions for `daselt-C-1-0-2' in different modes."
-  :type '(repeat (cons symbol sexp))
-  :group 'daselt-mode)
-
-(defcustom daselt-C-1-0--2-contexts-list
-  '((rectangle-mark-mode . (lambda () (rectangle-backward-char 1)))
-    (image-mode . (lambda () (image-backward-hscroll 1)))
-    (pdf-view-mode . (lambda () (image-backward-hscroll 1)))
-    (vterm-mode . vterm-send-left))
-  "Actions for `daselt-C-1-0--2' in different modes."
-  :type '(repeat (cons symbol sexp))
-  :group 'daselt-mode)
-
-(defcustom daselt-C-1-0--3-contexts-list
-  '((vterm-copy-mode . previous-line)
-    (vterm-mode . vterm-send-up)
-    (minibuffer-mode . previous-line-or-history-element)
-    (rectangle-mark-mode . (lambda () (rectangle-previous-line 1)))
-    (pdf-view-mode . (lambda () (pdf-view-previous-line-or-previous-page 1)))
-    (image-mode . image-previous-line)
-    (eshell-hist-mode . eshell-previous-input))
-  "Actions for `daselt-C-1-0--3' across different modes."
-  :type '(repeat (cons symbol sexp))
-  :group 'daselt-mode)
-
-(defcustom daselt-C-1-0-3-contexts-list
-  '((vterm-copy-mode . next-line)
-    (vterm-mode . vterm-send-down)
-    (minibuffer-mode . next-line-or-history-element)
-    (rectangle-mark-mode . (lambda () rectangle-next-line 1))
-    (pdf-view-mode . (lambda () (pdf-view-scroll-up-or-next-page 1)))
-    (image-mode . image-next-line)
-    (eshell-hist-mode . eshell-next-input))
-  "Actions for `daselt-C-1-0-3' across different modes."
-  :type '(repeat (cons symbol sexp))
-  :group 'daselt-mode)
-
-(defcustom daselt-C-1-0--4-contexts-list
-  '((pdf-view-mode . pdf-view-previous-page-command)
-    (minibuffer-mode . previous-line-or-history-element)
-    (image-mode . image-previous-frame)
-    (vterm-copy-mode . scroll-down-command)
-    (vterm-mode . vterm-send-prior))
-  "Actions for `daselt-C-1-0--4' across different modes."
-  :type '(repeat (cons symbol sexp))
-  :group 'daselt-mode)
-
-(defcustom daselt-C-1-0-4-contexts-list
-  '((pdf-view-mode . pdf-view-next-page-command)
-    (minibuffer-mode . next-line-or-history-element)
-    (image-mode . image-next-frame)
-    (vterm-copy-mode . scroll-up-command)
-    (vterm-mode . vterm-send-next))
-  "Actions for `daselt-C-1-0-4' across different modes."
-  :type '(repeat (cons symbol sexp))
-  :group 'daselt-mode)
-
-
-
-
-;;;; Functions
-;;;;; Functions for key commands
-(defun daselt--funcall-first-mode-match (alist &optional default)
-  "Invoke the function associated with the first active mode in ALIST.
-
-The mode can be a major or minor mode.  If no match is found, DEFAULT
-is called instead."
-  (declare (ftype (function ((list (cons symbol function))
-                             &optional function)
-                            t)))
-  (let ((cmd (cl-loop for (mmode . mcmd) in alist
-                      if (or (and (boundp mmode)
-                                  (memq mmode minor-mode-alist)
-                                  (symbol-value mmode))
-                             (derived-mode-p mmode))
-                      return mcmd
-                      finally return default)))
-    (funcall-interactively cmd)))
 ;;;;; Advice functions
 ;;;;;; Read functions
+(defun daselt--read-answer-key-alist ()
+  "Map the default answer characters to their Daselt replacements.
+
+The pairs are taken from `daselt-special-read-answer-bindlist'."
+  (mapcar (lambda (bind)
+            (cons (cdr bind)
+                  (string-to-char (daselt-bind-string bind))))
+          daselt-special-read-answer-bindlist))
+
 (defun daselt--translate-read-multiple-choice
     (fun prompt choices &optional help-string show-help long-form original)
   "Unless ORIGINAL is t, replace short-choices in `read-multiple-choice'.
@@ -207,11 +248,7 @@ To be wrapped around `read-multiple-choice'."
                             t)))
   (if original
       (funcall fun prompt choices help-string show-help long-form)
-    (let* ((keylst (mapcar (lambda (bind)
-                             (cons (cdr bind)
-                                   (string-to-char
-                                    (daselt-bind-string bind))))
-                           daselt-special-read-answer-bindlist))
+    (let* ((keylst (daselt--read-answer-key-alist))
            (newchoices (mapcar (lambda (choice)
                                  (let* ((choicekey (car choice))
                                         (newkey (alist-get choicekey keylst
@@ -224,16 +261,13 @@ To be wrapped around `read-multiple-choice'."
            (transcarret (daselt-base-reverse-alist-get
                          carret keylst carret)))
       (cons transcarret (cdr choicereturn)))))
+
 (defun daselt--translate-read-answer (fun question answers)
   "Replace short answers in `read-answer'-input with Daselt values.
 
 These are specified in `daselt-special-read-answer-bindlist'.  Wraps around
 `read-answer'."
-  (let* ((keylst (mapcar (lambda (bind)
-                           (cons (cdr bind)
-                                 (string-to-char
-                                  (daselt-bind-string bind))))
-                         daselt-special-read-answer-bindlist))
+  (let* ((keylst (daselt--read-answer-key-alist))
          (newans (mapcar (lambda (answer)
                            (let ((repl (alist-get (cadr answer) keylst)))
                              (list (car answer)
@@ -241,6 +275,7 @@ These are specified in `daselt-special-read-answer-bindlist'.  Wraps around
                                    (caddr answer))))
                          answers)))
     (funcall fun question newans)))
+
 (defun daselt--translate-read-char-choice
     (fun prompt chars &optional inhibit-keyboard-quit)
   "Replace characters in `read-char-choice' with Daselt values.
@@ -248,16 +283,13 @@ These are specified in `daselt-special-read-answer-bindlist'.  Wraps around
 These are specified in `daselt-special-read-answer-bindlist'.
 Wraps around `read-char-choice'."
   (declare (ftype (function (function string list &optional boolean) t)))
-  (let* ((keylst (mapcar (lambda (bind)
-                           (cons (cdr bind)
-                                 (string-to-char
-                                  (daselt-bind-string bind))))
-                         daselt-special-read-answer-bindlist))
+  (let* ((keylst (daselt--read-answer-key-alist))
          (trans (mapcar (lambda (char)
                           (alist-get char keylst char nil #'=))
                         chars))
          (answer (funcall fun prompt trans inhibit-keyboard-quit)))
     (daselt-base-reverse-alist-get answer keylst answer #'=)))
+
 ;;;;;; rx-functions
 (defun daselt-mode-read-rx (fun rx &rest args)
   "Read an rx-form RX and pass forward the generated regexp.
@@ -268,24 +300,17 @@ Theoretically, you can put in any Lisp form that evaluates to a
 regexp, but the default is `rx'."
   (apply fun (eval rx) args))
 
-;;;;; Drawing
-(defun daselt-keymap-to-cons-list (keymap)
-  "Convert the KEYMAP of key bindings into a list of conses.
+;;;;;; Tab-bar
+(defun daselt-mode-keep-tab-bar-status (command &optional _dummy)
+  "Preserve the tab-bar status while executing COMMAND.
 
-Each cons cell has a string (converted for `kbd') as its car and the
-binding value as its cdr."
-  (let (result)
-    (map-keymap
-     (lambda (key binding)
-       (when binding
-         (let ((key-string (if (vectorp key)
-                               (key-description key)
-                             (format "%s" key))))
-           (push (cons key-string binding) result))))
-     keymap)
-    (reverse result)))
+If `tab-bar-mode' is off, it remains off after executing COMMAND."
+  (let ((status (if tab-bar-mode 1 0)))
+    (tab-bar-mode 1)
+    (call-interactively command)
+    (tab-bar-mode status)))
 
-;;;;; Replace hardcoded keybinds
+;;;;;; Replace hardcoded keybinds
 (defun daselt-checkdoc-interactive-loop (start-here showstatus findfunc)
   "`checkdoc-interactive-loop' customized to include Daselt shortcuts.
 
@@ -447,45 +472,25 @@ See the primary command for documentation."
     (message "Checkdoc: Done.")
     returnme))
 
-;;;;; Functions for bound commands
-;;;;; Replacements
-(defun daselt-replace-list-throughout-directory
-    (lst dir fun &optional filetest dirtest allfiles)
-  "Replace occurrences of strings or symbols in files throughout DIR.
+;;;;; Drawing
+(defun daselt-keymap-to-cons-list (keymap)
+  "Convert the KEYMAP of key bindings into a list of conses.
 
-LST is a list of strings or symbols.  If an element is a cons cell, the
-car is the string to be replaced and the cdr is the replacement.
-Otherwise, FUN is called on the element to get the replacement.
+Each cons cell has a string (converted for `kbd') as its car and the
+binding value as its cdr."
+  (let (result)
+    (map-keymap
+     (lambda (key binding)
+       (when binding
+         (let ((key-string (if (vectorp key)
+                               (key-description key)
+                             (format "%s" key))))
+           (push (cons key-string binding) result))))
+     keymap)
+    (reverse result)))
 
-FILETEST can be a regexp string or predicate function for filtering
-files.  DIRTEST can be a regexp string or predicate function for
-filtering directories.  If ALLFILES is non-nil, include hidden files.
-
-Returns a list of the replacement strings for each element in LST."
-  (cl-flet ((obj-or-name (obj)
-              (if (symbolp obj) (symbol-name obj) obj)))
-    (mapcar (lambda (obj)
-              (let* ((ocnsp (consp obj))
-                     (str (if ocnsp
-                              (obj-or-name (car obj))
-                            (obj-or-name obj)))
-                     (repl (if ocnsp (cdr obj) (funcall fun obj))))
-                (daselt-replace-string-throughout-directory
-                 str repl dir filetest dirtest allfiles)
-                repl))
-            lst)))
-;;;;; Tab-bar
-(defun daselt-mode-keep-tab-bar-status (command &optional _dummy)
-  "Preserve the tab-bar status while executing COMMAND.
-
-If `tab-bar-mode' is off, it remains off after executing COMMAND."
-  (let ((status (if tab-bar-mode 1 0)))
-    (tab-bar-mode 1)
-    (call-interactively command)
-    (tab-bar-mode status)))
-
-;;;;; Commands
-;;;;;; Modifiers
+;;;; Commands
+;;;;; Modifiers
 (defun daselt-MetaSuper-next-cmd ()
   "Apply Meta and Super modifiers to the next event."
   (interactive)
@@ -496,7 +501,7 @@ If `tab-bar-mode' is off, it remains off after executing COMMAND."
       (read-event) 'super 23 "s-")
      'meta 27 "M-"))))
 
-;;;;;; General purpose
+;;;;; General purpose
 (defun daselt-rename-file-and-buffer (new-name)
   "Rename the current buffer and its visiting file to NEW-NAME.
 
@@ -522,7 +527,14 @@ buffer with NEW-NAME already exists."
   (let ((fun (call-interactively #'eval-defun)))
     (defalias 'daselt-test fun)))
 
-;;;;;; Navigation
+(defun daselt-copy-buffer-name ()
+  "Copy the current buffer's name to the kill ring."
+  (interactive)
+  (let ((buffer-name (buffer-name)))
+    (kill-new buffer-name)
+    (message "Copied buffer name: %s" buffer-name)))
+
+;;;;; Navigation
 (defun daselt-scroll-chunk-up ()
   "Scroll up by a fixed chunk."
   (interactive)
@@ -575,7 +587,7 @@ lines."
     (goto-char current-point)
     (avy-act--follow-or-open)))
 
-;;;;;; Context-Specific behavior
+;;;;; Context-specific behavior
 (defun daselt-C-1-0-2 ()
   "Contextual command on `C-(1 0 2)'.
 
@@ -658,13 +670,6 @@ down."
       (when old
         (set-marker old nil)))))
 
-(defun daselt-copy-buffer-name ()
-  "Copy the current buffer's name to the kill ring."
-  (interactive)
-  (let ((buffer-name (buffer-name)))
-    (kill-new buffer-name)
-    (message "Copied buffer name: %s" buffer-name)))
-
 (cl-defun daselt-C-4-0-2 ()
   "Expand Yasnippet, Cdlatex, tempo, abbrev, or Corfu if available.
 
@@ -695,7 +700,7 @@ In math-mode, no abbrevs are expanded."
                        (and math-mode (nth 6 expr)))
                (delete-char (- pos (point)))
                (insert (nth 2 expr))
-               (when-let ((fun (nth 3 expr)))
+               (when-let* ((fun (nth 3 expr)))
                  (if (nth 4 expr)
                      (apply fun (nth 4 expr))
                    (funcall fun))))
@@ -737,10 +742,7 @@ In math-mode, no abbrevs are expanded."
                          (current-buffer)))
           (daselt--push-global-mark-ring))))))
 
-
-
-
-;;;;;; Minibuffer
+;;;;; Minibuffer
 (defun daselt-move-right-or-exit ()
   "Exit if at the end of the minibuffer, otherwise move char right."
   (interactive)
@@ -748,7 +750,7 @@ In math-mode, no abbrevs are expanded."
       (exit-minibuffer)
     (forward-char)))
 
-;;;;;; Saving
+;;;;; Saving
 (defun daselt-abbrev-save ()
   "Save user-defined abbrevs to default abbrev-file."
   (declare (ftype (function nil t)))
@@ -781,7 +783,7 @@ same directory as the file."
         (dolist (old-backup (nthcdr daselt-backup-limit backups))
           (delete-file old-backup))))))
 
-;;;;;; Yanking
+;;;;; Yanking
 (defun daselt-yank-or-org-roam-node-insert ()
   "Yank text when mark is inactive; otherwise call `org-roam-node-insert`."
   (interactive)
@@ -812,7 +814,8 @@ same directory as the file."
           (kill-new url)
           (message "Yanked: %s" url))
       (message "No URL at point"))))
-;;;;;; Killing
+
+;;;;; Killing
 (defun daselt-kill-defun (&optional arg)
   "Kill the current defun, marking the active region and killing it.
 
@@ -829,8 +832,7 @@ ARG determines the scope of the kill."
   (let ((arg (or arg 0)))
     (kill-line arg)))
 
-;;;;;; Spacing
-
+;;;;; Spacing
 (defun daselt-just-one-space (&optional n)
   "Like `just-one-space', but also delete newlines around point.
 Leaves one space, or N spaces when called with a prefix argument.
@@ -839,13 +841,10 @@ argument."
   (interactive "*p")
   (just-one-space (- (abs (or n 1)))))
 
-
-
-
-;;;;;; Insertion
+;;;;; Insertion
 (defun daselt-insert-and-return (str)
   "Insert STR and return to the position before insertion."
-  (interactive "String: %s")
+  (interactive "sString: ")
   (let ((pos (point)))
     (insert str)
     (goto-char pos)))
@@ -867,7 +866,7 @@ argument."
       (insert "λ")
     (insert "lambda")))
 
-;;;;;; Declaring
+;;;;; Declaring
 (defun daselt-generate-declare-function ()
   "Generate a `declare-function' statement for the function at point."
   (interactive)
@@ -949,7 +948,7 @@ file."
             (insert (format "\n;;;; Preamble\n%s"
                             defvar-statement)))))))))
 
-;;;;;; Recentering
+;;;;; Recentering
 (defun daselt-recenter-top ()
   "Recenter the screen with the current line at the top."
   (interactive)
@@ -960,7 +959,7 @@ file."
   (interactive)
   (recenter -1))
 
-;;;;;; Toggling
+;;;;; Toggling
 (defun daselt-toggle-mode-line ()
   "Toggle the visibility of the mode line."
   (interactive)
@@ -981,15 +980,13 @@ file."
                   'mode-line-misc-info
                   'mode-line-end-spaces))
     (setq mode-line-format nil)))
+
 (defun daselt-toggle-variable (var)
   "Toggle VAR between true and false."
   (interactive "vToggle variable: ")
-  (if (symbol-value var)
-      (set var nil)
-    (set var t)))
+  (set var (not (symbol-value var))))
 
-
-;;;;;; Search
+;;;;; Search
 (defun daselt-do-not-search-invisible ()
   "Set the search to ignore invisible portions of the text."
   (interactive)
@@ -1074,7 +1071,8 @@ prefix argument ARG, repeat the backward search ARG times."
       (setq isearch-error "No symbol at point")
       (isearch-push-state)
       (isearch-update)))))
-;;;;;; Replace
+
+;;;;; Replace
 (defun daselt-replace-listwise (&rest strings)
   "Interactively replace strings listwise within a region or buffer.
 
@@ -1136,12 +1134,80 @@ string values, ensuring reliable in-place text replacement."
              do (goto-char beg))
     (while (re-search-forward "πλαχεηολδερ." end t)
       (replace-match "" nil t))))
-(defun daselt-exchange (string1 string2)
-  "Interactively exchange STRING1 with STRING2 in buffer or active region.
+(defun daselt--exchange-read-args (prompt)
+  "Read the arguments of an exchange command, prompting with PROMPT.
 
-Calls `daselt-replace-listwise' to perform the exchange."
-  (interactive "sEnter first string to exchange: \nsEnter second string to exchange: ")
-  (daselt-replace-listwise string1 string2 string1))
+Return the list (STRING1 STRING2 DELIMITED), where DELIMITED is the
+raw prefix argument."
+  (let* ((prompt (concat prompt (if (use-region-p) " in region" "")))
+         (string1 (read-string (concat prompt ": ") nil
+                               query-replace-from-history-variable))
+         (string2 (read-string (format "%s %s with: " prompt string1) nil
+                               query-replace-to-history-variable)))
+    (list string1 string2 current-prefix-arg)))
+
+(defun daselt--exchange (string1 string2 query delimited)
+  "Exchange STRING1 and STRING2 in the active region or the whole buffer.
+
+Both strings are matched in a single pass, so no placeholder is
+needed.  If QUERY is non-nil, ask about each match as `query-replace'
+does.  If DELIMITED is non-nil, only exchange matches surrounded by word
+boundaries.  Matches rejected by `isearch-filter-predicate' are skipped,
+so binding it restricts the exchange."
+  (when (or (string-empty-p string1) (string-empty-p string2))
+    (user-error "Cannot exchange an empty string"))
+  (when (string= string1 string2)
+    (user-error "Nothing to exchange: the strings are identical"))
+  ;; Try the longer string first, so that it wins when the shorter one is
+  ;; a prefix of it.
+  (let* ((swap (< (length string1) (length string2)))
+         (long (if swap string2 string1))
+         (short (if swap string1 string2))
+         (region (use-region-p))
+         (regexp (concat "\\(?:\\(" (regexp-quote long) "\\)\\|"
+                         (regexp-quote short) "\\)")))
+    ;; Word boundaries go into the regexp: `perform-replace' would apply
+    ;; DELIMITED as a word-search transformation of the whole regexp.
+    (perform-replace
+     (if delimited (concat "\\b" regexp "\\b") regexp)
+     (cons (lambda (_data _count) (if (match-beginning 1) short long)) nil)
+     query 'literal nil nil nil
+     (if region (region-beginning) (point-min))
+     (if region (region-end) (point-max))
+     nil (and region (region-noncontiguous-p)))))
+
+(defun daselt-exchange (string1 string2 &optional delimited)
+  "Exchange STRING1 with STRING2 in the active region or the whole buffer.
+
+Every occurrence of either string is replaced by the other one in a
+single pass.  With a prefix argument DELIMITED, only exchange matches
+surrounded by word boundaries.  Case is handled as in `replace-string'.
+Point does not move."
+  (interactive (daselt--exchange-read-args "Exchange"))
+  (save-excursion
+    (daselt--exchange string1 string2 nil delimited)))
+
+(defun daselt-query-exchange (string1 string2 &optional delimited)
+  "Like `daselt-exchange', but ask about each occurrence.
+
+The questions are those of `query-replace'.  DELIMITED is as in
+`daselt-exchange'."
+  (interactive (daselt--exchange-read-args "Query exchange"))
+  (daselt--exchange string1 string2 t delimited))
+
+(defun daselt--backward-replace-read-args (what regexp-flag)
+  "Read the arguments of a backward replace command.
+
+WHAT names the kind of replacement (\"string\" or \"regexp\") in the
+prompt and REGEXP-FLAG is passed to `query-replace-read-args'.  Return
+the list (FROM TO DELIMITED START END REGION-NONCONTIGUOUS-P)."
+  (let ((common (query-replace-read-args
+                 (concat "Replace backward " what
+                         (if (use-region-p) " in region" ""))
+                 regexp-flag)))
+    (list (car common) (cadr common) (caddr common)
+          (use-region-beginning) (use-region-end)
+          (use-region-noncontiguous-p))))
 
 (defun daselt-replace-string-backward
     (from-string to-string &optional delimited start end
@@ -1156,15 +1222,7 @@ DELIMITED, START, END, and REGION-NONCONTIGUOUS-P are as in
             (start (use-region-beginning))
             (end (use-region-end))
             (region-noncontiguous-p (use-region-noncontiguous-p))))
-  (interactive
-   (let ((common
-          (query-replace-read-args
-           (concat "Replace backward string"
-                   (if (use-region-p) " in region" ""))
-           nil)))
-     (list (car common) (cadr common) (caddr common)
-           (use-region-beginning) (use-region-end)
-           (use-region-noncontiguous-p))))
+  (interactive (daselt--backward-replace-read-args "string" nil))
   (perform-replace from-string to-string nil nil delimited
                    nil nil start end t region-noncontiguous-p))
 (defun daselt-replace-regexp-backward
@@ -1180,15 +1238,7 @@ DELIMITED, START, END, and REGION-NONCONTIGUOUS-P are as in
             (start (use-region-beginning))
             (end (use-region-end))
             (region-noncontiguous-p (use-region-noncontiguous-p))))
-  (interactive
-   (let ((common
-          (query-replace-read-args
-           (concat "Replace backward regexp"
-                   (if (use-region-p) " in region" ""))
-           t)))
-     (list (car common) (cadr common) (caddr common)
-           (use-region-beginning) (use-region-end)
-           (use-region-noncontiguous-p))))
+  (interactive (daselt--backward-replace-read-args "regexp" t))
   (perform-replace regexp to-string nil t delimited
                    nil nil start end t region-noncontiguous-p))
 (defun daselt-query-replace-string-backward
@@ -1204,15 +1254,7 @@ DELIMITED, START, END, and REGION-NONCONTIGUOUS-P are as in
             (start (use-region-beginning))
             (end (use-region-end))
             (region-noncontiguous-p (use-region-noncontiguous-p))))
-  (interactive
-   (let ((common
-          (query-replace-read-args
-           (concat "Replace backward string"
-                   (if (use-region-p) " in region" ""))
-           nil)))
-     (list (car common) (cadr common) (caddr common)
-           (use-region-beginning) (use-region-end)
-           (use-region-noncontiguous-p))))
+  (interactive (daselt--backward-replace-read-args "string" nil))
   (perform-replace from-string to-string t nil delimited
                    nil nil start end t region-noncontiguous-p))
 (defun daselt-query-replace-regexp-backward
@@ -1228,17 +1270,10 @@ DELIMITED, START, END, and REGION-NONCONTIGUOUS-P are as in
             (start (use-region-beginning))
             (end (use-region-end))
             (region-noncontiguous-p (use-region-noncontiguous-p))))
-  (interactive
-   (let ((common
-          (query-replace-read-args
-           (concat "Replace backward regexp"
-                   (if (use-region-p) " in region" ""))
-           t)))
-     (list (car common) (cadr common) (caddr common)
-           (use-region-beginning) (use-region-end)
-           (use-region-noncontiguous-p))))
+  (interactive (daselt--backward-replace-read-args "regexp" t))
   (perform-replace regexp to-string t t delimited
                    nil nil start end t region-noncontiguous-p))
+
 (defun daselt-replace-string-throughout-buffer (from-string to-string)
   "Replace all instances of FROM-STRING with TO-STRING in the buffer."
   (interactive
@@ -1272,19 +1307,9 @@ DIRTEST is similar for filtering directories to recurse into.
 
 If ALLFILES is non-nil, hidden files and directories are included."
   (interactive "sString: \nsReplacement: \nDDirectory: ")
-  (let* ((buf (current-buffer))
-         (newfiletest (daselt--coerce-to-predicate filetest))
-         (newdirtest  (daselt--coerce-to-predicate dirtest))
-         (action (lambda (fname)
-                   (set-buffer (find-file-noselect fname))
-                   (daselt-replace-string-throughout-buffer
-                    from-string to-string)))
-         (test (lambda (idx flist)
-                 (funcall newfiletest (nth idx flist)))))
-    (save-excursion
-      (daselt-base-recurse-through-directory
-       dir (list (cons action test)) newdirtest nil allfiles)
-      (set-buffer buf))))
+  (daselt--replace-throughout-directory
+   (lambda () (daselt-replace-string-throughout-buffer from-string to-string))
+   dir filetest dirtest allfiles))
 
 (defun daselt-replace-regexp-throughout-directory
     (regexp replacement dir &optional filetest dirtest allfiles)
@@ -1298,18 +1323,27 @@ DIRTEST is similar for filtering directories to recurse into.
 
 If ALLFILES is non-nil, hidden files and directories are included."
   (interactive "sString: \nsReplacement: \nDDirectory: ")
+  (daselt--replace-throughout-directory
+   (lambda () (daselt-replace-regexp-throughout-buffer regexp replacement))
+   dir filetest dirtest allfiles))
+
+(defun daselt--replace-throughout-directory
+    (replace-fun dir filetest dirtest allfiles)
+  "Call REPLACE-FUN in a buffer visiting each file under DIR.
+
+FILETEST, DIRTEST and ALLFILES are as in
+`daselt-replace-string-throughout-directory'."
   (let* ((buf (current-buffer))
-         (newfiletest (daselt--coerce-to-predicate filetest))
-         (newdirtest  (daselt--coerce-to-predicate dirtest))
+         (filepred (daselt--coerce-to-predicate filetest))
          (action (lambda (fname)
                    (set-buffer (find-file-noselect fname))
-                   (daselt-replace-regexp-throughout-buffer
-                    regexp replacement)))
+                   (funcall replace-fun)))
          (test (lambda (idx flist)
-                 (funcall newfiletest (nth idx flist)))))
+                 (funcall filepred (nth idx flist)))))
     (save-excursion
       (daselt-base-recurse-through-directory
-       dir (list (cons action test)) newdirtest nil allfiles)
+       dir (list (cons action test))
+       (daselt--coerce-to-predicate dirtest) nil allfiles)
       (set-buffer buf))))
 
 (defun daselt--coerce-to-predicate (filetest)
@@ -1324,34 +1358,59 @@ Otherwise return FILETEST unchanged."
     (lambda (fname) (string-match-p filetest fname)))
    (t filetest)))
 
-;;;;;; Open Emacs
+(defun daselt-replace-list-throughout-directory
+    (lst dir fun &optional filetest dirtest allfiles)
+  "Replace occurrences of strings or symbols in files throughout DIR.
+
+LST is a list of strings or symbols.  If an element is a cons cell, the
+car is the string to be replaced and the cdr is the replacement.
+Otherwise, FUN is called on the element to get the replacement.
+
+FILETEST can be a regexp string or predicate function for filtering
+files.  DIRTEST can be a regexp string or predicate function for
+filtering directories.  If ALLFILES is non-nil, include hidden files.
+
+Returns a list of the replacement strings for each element in LST."
+  (cl-flet ((obj-or-name (obj)
+              (if (symbolp obj) (symbol-name obj) obj)))
+    (mapcar (lambda (obj)
+              (let* ((ocnsp (consp obj))
+                     (str (if ocnsp
+                              (obj-or-name (car obj))
+                            (obj-or-name obj)))
+                     (repl (if ocnsp (cdr obj) (funcall fun obj))))
+                (daselt-replace-string-throughout-directory
+                 str repl dir filetest dirtest allfiles)
+                repl))
+            lst)))
+
+;;;;; Open Emacs
+(defun daselt--shell-escaped-buffer-file-name ()
+  "Return the current buffer's file name with spaces escaped for a shell."
+  (daselt-base--escape-chars-in-str
+   (or (buffer-file-name)
+       (error "Buffer not visiting a file"))
+   (list (rx-to-string '(group " ")))))
+
 (defun daselt-open-file-in-new-emacs (&optional filename)
   "Open FILENAME in a new Emacs instance with --debug-init and --no-desktop.
 
 Defaults to the current buffer's file if FILENAME isn't specified."
   (interactive)
-  (let ((filename
-         (or filename
-             (daselt-base--escape-chars-in-str
-              (or (buffer-file-name)
-                  (error "Buffer not visiting a file"))
-              (list (rx-to-string '(group " ")))))))
-    (shell-command
-     (format "emacs --no-desktop --debug-init %s &" filename))))
+  (shell-command
+   (format "emacs --no-desktop --debug-init %s &"
+           (or filename (daselt--shell-escaped-buffer-file-name)))))
 
 (defun daselt-open-file-in-new-emacs-no-init (&optional filename)
   "Open FILENAME in a new Emacs instance without loading the init file.
 
 Defaults to the current buffer's file if FILENAME isn't specified."
   (interactive)
-  (let ((filename
-         (or filename
-             (daselt-base--escape-chars-in-str
-              (buffer-file-name)
-              (list (rx-to-string '(group " ")))))))
-    (shell-command (format "emacs -q %s &" filename))))
+  (shell-command
+   (format "emacs -q %s &"
+           (or filename (daselt--shell-escaped-buffer-file-name)))))
 
-;;;;;; Keys
+;;;;; Keys
 (defun daselt-minor-mode-key-binding (key)
   "Retrieve the list of minor mode keybindings for KEY.
 
@@ -1364,11 +1423,11 @@ Ignore the override map."
           minor-mode-map-alist)
     (make-composed-keymap (nreverse active-maps))))
 
-;;;;;; Macros to create further `daselt-mode' commands
+;;;; Generated commands
 (daselt-base-def-by-forms
  ((let ((str-is-top (string= str "top")))
     `(defun ,(intern (concat "daselt-move-to-" str)) ()
-       "Move to the ,str of the current window."
+       ,(format "Move to the %s of the current window." str)
        (interactive)
        (let ((this-scroll-margin (min (max 0 scroll-margin) (truncate (/ (window-body-height) 4.0)))))
          (move-to-window-line ,(if str-is-top
@@ -1392,11 +1451,13 @@ Generated automatically using `daselt-backward-command-list'." cmd))
  (`(defun ,(intern (concat "daselt-in-new-buffer-"
                            (replace-regexp-in-string
                             "daselt-" "" (symbol-name cmd))))
-       (&optional arg)
-     ,(format "A version of %s with an argument so it uses a new buffer.
+       ()
+     ,(format "Run %s in a clone of the current buffer.
+The original buffer stays where it was.
 Generated automatically using `daselt-new-buffer-command-list'." cmd)
-     (interactive "p")
-     (,cmd (- arg))))
+     (interactive)
+     (switch-to-buffer (clone-buffer))
+     (call-interactively #',cmd)))
  (cmd . daselt-new-buffer-command-list))
 
 ;; Create subsentence-analogs of sentence-commands in daselt-subsentence-command-list.
@@ -1417,4 +1478,4 @@ Generated automatically using `daselt-new-buffer-command-list'." cmd)
 
 ;;;; Provide
 (provide 'daselt-ext)
-;;; daselt-ext.del ends here
+;;; daselt-ext.el ends here

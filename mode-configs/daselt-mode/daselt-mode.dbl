@@ -30,7 +30,7 @@
  (("C-" . (1 -1 -3)) . #'set-mark-command)
  (("C-" . (1 -1 -2)) . (if daselt-undo-tree #'undo-tree-undo #'undo))
  (("C-" . (1 -1 -1)) . (if daselt-back-button #'daselt-C-1--1-0 #'pop-tag-mark))
- (("C-" . (1 -1 1)) . #'back-button-local-forward)
+ (("C-" . (1 -1 1)) . (if daselt-back-button #'back-button-local-forward #'xref-go-forward))
  (("C-" . (1 -1 2)) . (if daselt-undo-tree #'undo-tree-redo #'redo-redo))
  (("C-" . (1 -1 3)) . #'easy-mark)
  (("C-" . (1 -1 4)) . #'avy-goto-word-1)
@@ -102,22 +102,22 @@
 ;;;;;;;; C-3--1
  (("C-" . (3 -1 -5)) . #'daselt-backward-transpose-sexps)
  (("C-" . (3 -1 -4)) . #'eval-last-sexp)
- (("C-" . (3 -1 -3)) . #'sp-backward-kill-sexp)
+ (("C-" . (3 -1 -3)) . (if daselt-smartparens #'sp-backward-kill-sexp #'backward-kill-sexp))
  (("C-" . (3 -1 -2)) . (if daselt-abv #'abv-prefix-mark #'abbrev-prefix-mark))
  (("C-" . (3 -1 -1)) . #'xref-go-back)
  (("C-" . (3 -1 1)) . #'xref-go-forward)
  (("C-" . (3 -1 2)) . #'embark-dwim)
- (("C-" . (3 -1 3)) . #'sp-kill-sexp)
+ (("C-" . (3 -1 3)) . (if daselt-smartparens #'sp-kill-sexp #'kill-sexp))
  (("C-" . (3 -1 4)) . #'eval-defun)
  (("C-" . (3 -1 5)) . #'transpose-sexps)
 
 ;;;;;;;; C-3-0
  (("C-" . (3 0 -5)) . #'beginning-of-defun)
  (("C-" . (3 0 -4)) . (if daselt-smartparens #'daselt-backward-sp-down-sexp #'daselt-backward-down-list))
- (("C-" . (3 0 -3)) . #'daselt-backward-sp-up-sexp)
- (("C-" . (3 0 -2)) . #'sp-backward-sexp)
- (("C-" . (3 0 2)) . #'sp-forward-sexp)
- (("C-" . (3 0 3)) . #'sp-up-sexp)
+ (("C-" . (3 0 -3)) . (if daselt-smartparens #'daselt-backward-sp-up-sexp #'backward-up-list))
+ (("C-" . (3 0 -2)) . (if daselt-smartparens #'sp-backward-sexp #'backward-sexp))
+ (("C-" . (3 0 2)) . (if daselt-smartparens #'sp-forward-sexp #'forward-sexp))
+ (("C-" . (3 0 3)) . (if daselt-smartparens #'sp-up-sexp #'up-list))
  (("C-" . (3 0 4)) . (if daselt-smartparens #'sp-down-sexp #'down-list))
  (("C-" . (3 0 5)) . #'end-of-defun)
 
@@ -151,6 +151,7 @@
  (("C-" . (5 -1 5)) . #'sp-transpose-sexp)
 
 ;;;;;;;; C-5-0
+ (("C-" . (5 0 -5)) . #'org-roam-node-insert)
  (("C-" . (5 0 -2)) . #'sp-backward-slurp-sexp)
  (("C-" . (5 0 -1)) . #'citar-insert-citation)
  (("C-" . (5 0 1)) . #'citar-dwim)
@@ -176,7 +177,7 @@
  (("C-" . (6 -1 1)) . #'text-scale-increase)
  (("C-" . (6 -1 2)) . #'other-frame)
  (("C-" . (6 -1 3)) . #'delete-frame)
- (("C-" . (6 -1 4)) . #'hs-toggle-hiding)
+ (("C-" . (6 -1 4)) . #'select-frame-by-name)
  (("C-" . (6 -1 5)) . #'daselt-insert-and-return)
 
 ;;;;;;;; C-6-0
@@ -192,7 +193,6 @@
  (("C-" . (6 0 5)) . #'tab-bar-history-forward)
 
 ;;;;;;;; C-6-1
- (("C-" . (6 1 -5)) . #'org-roam-node-insert)
  (("C-" . (6 1 -3)) . #'clone-buffer)
  (("C-" . (6 1 -2)) . #'previous-buffer)
  (("C-" . (6 1 0)) . #'daselt-exchange)
@@ -307,16 +307,16 @@
  (("M-" . (1 0 -5)) . #'dired-jump)
  (("M-" . (1 0 -4)) . daselt-mode-miscellaneous-map)
  (("M-" . (1 0 -3)) . (if daselt-abv #'abv-find-in-cache #'add-global-abbrev))
- (("M-" . (1 0 -2)) . (if daselt-abv #'abv-add-expansion #'add-mode-abbrev))
+ (("M-" . (1 0 -2)) . (if daselt-abv #'abv-add-dwim #'add-mode-abbrev))
  (("M-" . (1 0 -1)) . #'daselt-replace-string-backward)
  (("M-" . (1 0 1)) . #'replace-string)
  (("M-" . (1 0 2)) . (if daselt-abv #'abv-expand #'inverse-add-mode-abbrev))
- (("M-" . (1 0 3)) . (if daselt-abv #'abv-add-abv #'inverse-add-global-abbrev))
+ (("M-" . (1 0 3)) . (if daselt-abv #'abv-add #'inverse-add-global-abbrev))
  (("M-" . (1 0 4)) . #'save-buffers-kill-emacs)
  (("M-" . (1 0 5)) . #'list-abbrevs)
 
 ;;;;;;;; M-1-1
- (("M-" . (1 1 -5)) . #'daselt-backwardaselt-base-mark-line)
+ (("M-" . (1 1 -5)) . #'daselt-base-mark-line)
  (("M-" . (1 1 -3)) . #'avy-kill-ring-save-region)
  (("M-" . (1 1 -2)) . #'ekg-capture)
  (("M-" . (1 1 0)) . (daselt-mode-dynamic-binding "C-x"))
@@ -328,7 +328,6 @@
 ;;;;;;; M-2
 ;;;;;;;; M-2--1
  (("M-" . (2 -1 -5)) . #'projectile-find-implementation-or-test)
- (("M-" . (2 -1 -4)) . #'eval-expression)
  (("M-" . (2 -1 -3)) . #'mark-word)
  (("M-" . (2 -1 -2)) . #'bookmark-set)
  (("M-" . (2 -1 -1)) . #'goto-char)
@@ -351,14 +350,12 @@
  (("M-" . (2 1 -5)) . #'daselt-mark-subsentence)
  (("M-" . (2 1 -3)) . #'org-store-link)
  (("M-" . (2 1 -2)) . #'embark-act-all)
- (("M-" . (2 1 2)) . #'embark-dwim)
  (("M-" . (2 1 3)) . #'bookmark-insert-location)
  (("M-" . (2 1 5)) . #'er/mark-sentence)
 
 ;;;;;;; M-3
 ;;;;;;;; M-3--1
  (("M-" . (3 -1 -3)) . (if daselt-smartparens #'daselt-backward-sp-mark-sexp #'daselt-backward-mark-sexp))
- (("M-" . (3 -1 2)) . #'xref-find-references)
  (("M-" . (3 -1 3)) . (if daselt-smartparens #'sp-mark-sexp #'mark-sexp))
  (("M-" . (3 -1 5)) . #'embark-live)
 
@@ -462,7 +459,6 @@
 
 ;;;;;;; M-C-1
 ;;;;;;;; M-C-1--1
- (("M-C-" . (1 -1 -5)) . #'daselt-mode)
  (("M-C-" . (1 -1 -4)) . #'embark-eval-replace)
  (("M-C-" . (1 -1 -2)) . #'fill-region)
  (("M-C-" . (1 -1 2)) . #'count-words-region)
@@ -521,7 +517,6 @@
  (("M-C-" . (5 -1 -3)) . #'citar-copy-reference)
 
 ;;;;;;;; M-C-5-0
- (("M-C-" . (5 0 -5)) . #'projectile-find-implementation-or-test)
  (("M-C-" . (5 0 -4)) . #'citar-insert-bibtex)
  (("M-C-" . (5 0 4)) . #'citar-insert-edit)
 
@@ -537,6 +532,7 @@
 
 ;;;;;;;; M-C-6-1
  (("M-C-" . (6 1 -5)) . #'projectile-kill-buffers)
+ (("M-C-" . (6 1 0)) . #'daselt-query-exchange)
  (("M-C-" . (6 1 2)) . #'projectile-switch-to-buffer-other-window)
 
 ;;;;;;; M-C-8
@@ -574,7 +570,6 @@
  (("s-" . (1 -1 -5)) . #'read-only-mode)
  (("s-" . (1 -1 -4)) . #'find-alternate-file)
  (("s-" . (1 -1 -3)) . #'primary-to-secondary)
- (("s-" . (1 -1 -2)) . #'mail)
  (("s-" . (1 -1 1)) . #'flyspell-correct-buffer)
  (("s-" . (1 -1 2)) . #'customize)
  (("s-" . (1 -1 3)) . #'secondary-to-primary)
@@ -587,14 +582,11 @@
  (("s-" . (1 0 -2)) . #'embark-act)
  (("s-" . (1 0 -1)) . #'daselt-replace-string-throughout-buffer)
  (("s-" . (1 0 1)) . #'daselt-replace-string-throughout-directory)
- (("s-" . (1 0 2)) . #'tea-time)
  (("s-" . (1 0 3)) . #'windresize)
- (("s-" . (1 0 5)) . #'org-brain-visualize)
 
 ;;;;;;;; s-1-1
  (("s-" . (1 1 -5)) . #'kill-whole-line)
  (("s-" . (1 1 -3)) . #'secondary-save-then-kill)
- (("s-" . (1 1 -2)) . #'org-agenda)
  (("s-" . (1 1 0)) . #'secondary-swap-region)
  (("s-" . (1 1 2)) . #'lacarte-execute-command)
  (("s-" . (1 1 3)) . #'yank-secondary)
@@ -639,7 +631,7 @@
 
 ;;;;;;;; s-3-0
  (("s-" . (3 0 -5)) . #'icicle-dired-saved-file-candidates)
- (("s-" . (3 0 -1)) . #'daselt-daselt-isearch-backward-symbol)
+ (("s-" . (3 0 -1)) . #'daselt-isearch-backward-symbol)
  (("s-" . (3 0 1)) . #'isearch-forward-symbol)
 
 ;;;;;;;; s-3-1
@@ -661,7 +653,7 @@
 ;;;;;;;; s-5-0
  (("s-" . (5 0 -3)) . #'aya-previous-in-history)
  (("s-" . (5 0 -2)) . #'aya-create)
- (("s-" . (5 0 -1)) . #'daselt-daselt-isearch-backward-symbol)
+ (("s-" . (5 0 -1)) . #'daselt-isearch-backward-symbol)
  (("s-" . (5 0 1)) . #'isearch-forward-symbol)
  (("s-" . (5 0 2)) . #'aya-expand)
  (("s-" . (5 0 3)) . #'aya-next-in-history)
@@ -705,8 +697,7 @@
 ;;;;;; s-C-
 ;;;;;;; s-C-1
 ;;;;;;;; s-C-1--1
- (("s-C-" . (1 -1 -5)) . #'daselt-redaselt)
- (("s-C-" . (1 -1 -4)) . #'daselt-replace-string-throughout-buffer)
+ (("s-C-" . (1 -1 -5)) . #'daselt-mode-redaselt)
  (("s-C-" . (1 -1 -3)) . #'daselt-backward-delete-char)
  (("s-C-" . (1 -1 -2)) . #'fill-region-as-paragraph)
  (("s-C-" . (1 -1 -1)) . #'daselt-bind-test-key-to-eval)
@@ -724,7 +715,6 @@
 ;;;;;;;; s-C-1-1
  (("s-C-" . (1 1 -4)) . #'daselt-configuration-find-entry-file)
  (("s-C-" . (1 1 2)) . #'lacarte-execute-menu-command)
- (("s-C-" . (1 1 4)) . #'daselt-configuration-find-entry-file)
 
 ;;;;;;; s-C-2
 ;;;;;;;; s-C-2--1
@@ -742,7 +732,6 @@
  (("s-C-" . (2 1 0)) . #'consult-theme)
  (("s-C-" . (2 1 2)) . #'projectile-compile-project)
  (("s-C-" . (2 1 3)) . #'projectile-invalidate-cache)
- (("s-C-" . (2 1 4)) . #'citar-open)
 
 ;;;;;;; s-C-3
 ;;;;;;;; s-C-3--1
@@ -752,7 +741,7 @@
 ;;;;;;;; s-C-3-0
  (("s-C-" . (3 0 -5)) . #'icicle-dired-saved-file-candidates-other-window)
  (("s-C-" . (3 0 -2)) . #'projectile-find-references)
- (("s-C-" . (3 0 -1)) . #'daselt-daselt-isearch-backward-symbol-at-point)
+ (("s-C-" . (3 0 -1)) . #'daselt-isearch-backward-symbol-at-point)
  (("s-C-" . (3 0 1)) . #'isearch-forward-symbol-at-point)
 
 ;;;;;;;; s-C-3-1
@@ -783,6 +772,7 @@
  (("s-C-" . (6 -1 -4)) . #'hs-hide-level)
  (("s-C-" . (6 -1 -1)) . #'default-text-scale-decrease)
  (("s-C-" . (6 -1 1)) . #'default-text-scale-increase)
+ (("s-C-" . (6 -1 4)) . #'hs-toggle-hiding)
 
 ;;;;;;;; s-C-6-1
  (("s-C-" . (6 1 -3)) . #'save-some-buffers)
@@ -816,24 +806,28 @@
 (daselt-mode-miscellaneous-map
 ;;;;; Strings
  ("5" . #'projectile-run-eshell)
- ("C" . #'checkdoc)
  ("C" . #'calendar)
+ ("D" . #'checkdoc)
  ("F" . #'flycheck-mode)
  ("G" . #'projectile-run-gdb)
  ("L" . #'package-lint-current-buffer)
- ("M" . #'daselt-toggle-mode-line)
  ("M" . #'daselt-switch-to-messages)
  ("P" . #'projectile-run-vterm)
  ("S" . #'eshell)
+ ("T" . #'daselt-toggle-mode-line)
  ("[" . #'scroll-lock-mode)
  ("\\" . #'projectile-run-term)
  ("~" . #'calc)
  ("—" . #'scratch-buffer)
+ ("a" . #'org-agenda)
+ ("b" . #'org-brain-visualize)
  ("c" . #'cdlatex-mode)
  ("d" . #'display-line-numbers-mode)
+ ("e" . #'mail)
  ("f" . #'flyspell-mode)
  ("g" . #'gnus)
  ("i" . #'icicle-mode)
+ ("k" . #'tea-time)
  ("l" . #'list-packages)
  ("m" . #'magit)
  ("s" . #'shell)

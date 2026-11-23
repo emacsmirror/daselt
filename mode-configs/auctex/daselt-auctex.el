@@ -1,4 +1,4 @@
-;;; daselt-auctex.del --- Daselt-code for AucTeX    -*- lexical-binding: t; -*-
+;;; daselt-auctex.el --- Daselt-code for AucTeX    -*- lexical-binding: t; -*-
 
 ;; Copyright (C) 2025  Alexander Prähauser
 
@@ -23,6 +23,12 @@
 ;;
 
 ;;; Code:
+
+;;;; Preamble
+(declare-function texmathp "texmathp")
+(declare-function daselt--exchange-read-args "daselt-ext")
+(declare-function daselt-exchange "daselt-ext")
+(declare-function daselt-query-exchange "daselt-ext")
 
 ;;;; Functions
 ;;;;; General
@@ -463,12 +469,25 @@ Requires `math-preview'."
  (type . ("string" "regexp"))
  (mquery . (("" "query-") ("" "query-"))))
 
-;; (defun daselt-latex-exchange-in-mathmode ()
-;;   "Exchange strings in mathmode"
-;;   (declare (ftype (function () t)))
-;;   (interactive)
-;;   (let ((isearch-filter-predicate 'check-math-mode))
-;;     (call-interactively #'daselt-exchange)))
+(defun daselt-latex-exchange-in-mathmode (string1 string2 &optional delimited)
+  "Exchange STRING1 with STRING2 in LaTeX mathmode regions.
+
+Works like `daselt-exchange' on the active region or the whole buffer,
+but only touches occurrences in math mode.  DELIMITED is as in
+`daselt-exchange'."
+  (interactive (daselt--exchange-read-args "Exchange in math"))
+  (let ((isearch-filter-predicate #'check-math-mode))
+    (daselt-exchange string1 string2 delimited)))
+
+(defun daselt-latex-query-exchange-in-mathmode
+    (string1 string2 &optional delimited)
+  "Query-exchange STRING1 with STRING2 in LaTeX mathmode regions.
+
+Works like `daselt-query-exchange', but only offers occurrences in math
+mode.  DELIMITED is as in `daselt-exchange'."
+  (interactive (daselt--exchange-read-args "Query exchange in math"))
+  (let ((isearch-filter-predicate #'check-math-mode))
+    (daselt-query-exchange string1 string2 delimited)))
 
 
 ;;;;; Reftex
@@ -561,4 +580,4 @@ prompting for which one to open."
                             (message "No valid selection or file does not exist.")))))))))
 
 (provide 'daselt-auctex)
-;;; daselt-auctex.del ends here
+;;; daselt-auctex.el ends here
