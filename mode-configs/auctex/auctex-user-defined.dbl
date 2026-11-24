@@ -1,0 +1,7 @@
+;;;; LaTeX-mode-map
+(LaTeX-mode-map
+;;;;; Coordinates
+;;;;;; s-
+;;;;;;; s-7
+;;;;;;;; s-7--1
+ (("s-" . (7 -1 -3)) . #'ahp-latex-move-to-old))

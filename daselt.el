@@ -68,29 +68,35 @@
 ;;; Code:
 
 (defconst daselt-emacs-dir
-  (file-name-directory (or load-file-name (buffer-file-name)))
-  "Directory Daselt's Emacs component is installed in.")
+      (file-name-directory (or load-file-name (buffer-file-name)))
+      "Directory Daselt's Emacs component is installed in.")
 
-;; Put here so it loads outside of daselt-stump.el
-(defgroup daselt-stump
-  nil
-  "Customization options for daselt-stump in Emacs."
-  :group 'daselt
-  :prefix "daselt-stump-")
-
-(defcustom daselt-stump
-  nil
-  "Non-nil means StumpWM integration with daselt-stump is active."
+;; The in-Emacs generation of external configurations (daselt-stump,
+;; daselt-tri, daselt-nyxt) was removed; the sibling projects read the
+;; bindlists themselves.  The option stays because the C-g handling
+;; branches on it: with StumpWM, the physical C-g key is rerouted by
+;; StumpWM to C-(1 1 -2) outside of Emacs, so Daselt must NOT do the
+;; internal C-g translations and remappings of the plain-Emacs setup
+;; (see `daselt-bind-generate-replace-binding-strings-alist' and
+;; `daselt-bind-draw-bindings-from-regexps').  It must stay a
+;; `defcustom': customized settings are queued until the definition
+;; loads, and only a defcustom triggers their application.
+(defcustom daselt-stump nil
+  "Non-nil means StumpWM integration is active.
+Set this to t when you use d-stump: it keeps C-g handled by
+StumpWM's reroute to C-(1 1 -2) instead of the internal
+translations of the plain-Emacs setup."
   :type 'boolean
-  :group 'daselt-stump)
+  :group 'daselt)
 
 
 (require 'daselt-base)
+(require 'daselt-eieio)
 (require 'daselt-coords)
 (require 'daselt-xkb)
 (require 'daselt-dfk)
 (require 'daselt-bind)
-(require 'daselt-dirs)
+(require 'daselt-configuration)
 (require 'daselt-mode)
 
 

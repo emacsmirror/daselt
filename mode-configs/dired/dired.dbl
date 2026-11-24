@@ -3,7 +3,7 @@
 ;;;;; Coordinates
 ;;;;;;; 0
 ;;;;;;;; 0-2
- ((0 2 0) . #'hydra-dired-quick-sort/body)
+ ((0 2 0) . #'dired-quick-sort-transient)
 
 ;;;;;;; 1
 ;;;;;;;; 1--1
@@ -20,13 +20,13 @@
 
 ;;;;;;;; 1-0
  ((1 0 -5) . #'dired-do-hardlink)
- ((1 0 -4) . #'image-dired-display-thumb)
- ((1 0 -3) . #'scroll-down-command)
+ ((1 0 -4) . #'scroll-down-command)
+ ((1 0 -3) . #'daselt-scroll-chunk-down)
  ((1 0 -2) . #'dired-up-directory)
- ((1 0 -1) . #'find-name-dired)
  ((1 0 1) . #'find-name-dired)
  ((1 0 2) . #'dired-find-file)
- ((1 0 3) . #'scroll-up-command)
+ ((1 0 3) . #'daselt-scroll-chunk-up)
+ ((1 0 4) . #'scroll-up-command)
  ((1 0 5) . #'dired-do-symlink)
 
 ;;;;;;;; 1-1
@@ -59,6 +59,7 @@
  ((3 -1 -3) . #'dired-flag-file-deletion)
 
 ;;;;;;;; 3-0
+ ((3 0 -4) . #'image-dired-display-thumb)
  ((3 0 -3) . #'dired-hide-all)
 
 ;;;;;;;; 3-1
@@ -124,7 +125,7 @@
 ;;;;;;; 8
 ;;;;;;;; 8--1
  ((8 -1 -4) . #'dired-do-print)
- ((8 -1 -2) . #'d-dired-do-flagged-delete)
+ ((8 -1 -2) . #'dired-do-flagged-delete)
 
 ;;;;;;;; 8-0
  ((8 0 -2) . #'image-dired-dired-edit-comment-and-tags)
@@ -136,7 +137,6 @@
  ((8 1 -2) . #'image-dired-tag-files)
  ((8 1 2) . #'image-dired-dired-comment-files)
  ((8 1 4) . #'image-dired-jump-thumbnail-buffer)
- ((8 1 5) . #'image-dired-dired-edit-comment-and-tags)
 
 ;;;;;; M-
 ;;;;;;; M-4

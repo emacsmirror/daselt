@@ -1,18 +1,81 @@
-;;;; vterm-mode-map
-(
+;;;; daselt-vterm-mode-map
+;; Active in live vterm buffers above `daselt-mode-map' (see
+;; daselt-vterm.el).  Editing keys send the readline key of the
+;; same meaning; navigation and search keys enter `vterm-copy-mode'
+;; and run their usual command there.
+(daselt-vterm-mode-map
 ;;;;; Coordinates
 ;;;;;;; 0
 ;;;;;;;; 0-0
  ((0 0 -6) . #'vterm-copy-mode)
 
+;;;;;;; 7
+;;;;;;;; 7--1
+ ((7 -1 -1) . #'daselt-vterm-send-C-a)
+ ((7 -1 1) . #'daselt-vterm-send-C-e)
+
+;;;;;;;; 7-0
+ ((7 0 -4) . #'daselt-vterm-copy-mode-and-repeat)
+ ((7 0 -3) . #'daselt-vterm-copy-mode-and-repeat)
+ ((7 0 -2) . #'daselt-vterm-send-C-a)
+ ((7 0 2) . #'daselt-vterm-send-C-e)
+ ((7 0 3) . #'daselt-vterm-copy-mode-and-repeat)
+ ((7 0 4) . #'daselt-vterm-copy-mode-and-repeat)
+
 ;;;;;; C-
+;;;;;;; C-1
+;;;;;;;; C-1--1
+ (("C-" . (1 -1 -2)) . #'vterm-undo)
+
+;;;;;;;; C-1-0
+ (("C-" . (1 0 -1)) . #'daselt-vterm-copy-mode-and-repeat)
+ (("C-" . (1 0 1)) . #'daselt-vterm-copy-mode-and-repeat)
+
+;;;;;;;; C-1-1
+ (("C-" . (1 1 -5)) . #'daselt-vterm-send-C-u)
+ (("C-" . (1 1 5)) . #'daselt-vterm-send-C-k)
+
+;;;;;;; C-2
+;;;;;;;; C-2--1
+ (("C-" . (2 -1 -3)) . #'vterm-send-meta-backspace)
+ (("C-" . (2 -1 3)) . #'daselt-vterm-send-M-d)
+ (("C-" . (2 -1 5)) . #'daselt-vterm-send-M-t)
+
+;;;;;;;; C-2-0
+ (("C-" . (2 0 -4)) . #'daselt-vterm-copy-mode-and-repeat)
+ (("C-" . (2 0 -2)) . #'daselt-vterm-send-M-b)
+ (("C-" . (2 0 -1)) . #'daselt-vterm-copy-mode-and-repeat)
+ (("C-" . (2 0 1)) . #'daselt-vterm-copy-mode-and-repeat)
+ (("C-" . (2 0 2)) . #'daselt-vterm-send-M-f)
+ (("C-" . (2 0 4)) . #'daselt-vterm-copy-mode-and-repeat)
+
 ;;;;;;; C-4
+;;;;;;;; C-4-0
+ (("C-" . (4 0 -3)) . (if daselt-abv #'abv-expand))
+ (("C-" . (4 0 -2)) . (if daselt-abv #'abv-vterm-compose))
+
 ;;;;;;;; C-4-1
- (("C-" . (4 1 -2)) . (lambda nil (interactive) (vterm-send "C-c"))))
+ (("C-" . (4 1 -2)) . #'daselt-vterm-send-C-c)
+
+;;;;;;; C-8
+;;;;;;;; C-8--1
+ (("C-" . (8 -1 5)) . #'daselt-vterm-send-C-t))
 
 ;;;; vterm-copy-mode-map
+;; Also placed above `daselt-mode-map' while `vterm-copy-mode' is on.
 (vterm-copy-mode-map
 ;;;;; Coordinates
 ;;;;;;; 0
 ;;;;;;;; 0-0
- ((0 0 -6) . #'vterm-copy-mode))
+ ((0 0 -6) . #'vterm-copy-mode)
+
+;;;;;;; 7
+;;;;;;;; 7--1
+ ((7 -1 -1) . #'vterm-beginning-of-line)
+ ((7 -1 1) . #'vterm-end-of-line)
+
+;;;;;; C-
+;;;;;;; C-2
+;;;;;;;; C-2-0
+ (("C-" . (2 0 -4)) . #'vterm-previous-prompt)
+ (("C-" . (2 0 4)) . #'vterm-next-prompt))

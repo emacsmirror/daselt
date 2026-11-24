@@ -77,7 +77,7 @@ From these key coordinates we can create coordinates for each signal in Daselt's
 "
 As already mentioned, this layer consists mostly of uppercase variants of lowercase letters. The big exception are *Backspace* and *Return*, which are also on this layer to make them easier to apply. Note however that because these are on the layer that is shifted to by applying *S(hift)*, they are automatically endowed with *S* modifiers, so programs will interpret them as *S-Backspace* and *S-Return*, which in some programs makes a difference (in Emacs differences only arise in mode-specific bindings). I haven't really found anything I can do against this so sometimes you might need to use normal _Backspace_ and _Enter_." (unless (eq daselt-xkb-layout 'daselt-xkb-main-layout) " Moreover, the only position I could give these bindings is on punctuation signs, which depending on your layout might not be on ideal keys. If that is the case, just view these keys as a free bonus — you don't need to use them but you can if you want.") "
 
-This might be a good time to put a bookmark into this tutorial. For this you first have to save it by pressing *C-(2 0 5)*, so holding down _Space_ and one of the _Alt_-keys and tapping the key under your right pinky. Then you can put in a bookmark using *M-(2 -1 -2)*. Remember that you can discretely apply *M*-modifiers by tapping the Alt keys. You might also want to increase the font size a bit using *C-(5 -1 1)*."
+This might be a good time to put a bookmark into this tutorial. For this you first have to save it by pressing *C-(2 0 5)*, so holding down _Space_ and one of the _Alt_-keys and tapping the key under your right pinky. Then you can put in a bookmark using *M-(2 -1 -2)*. Remember that you can discretely apply *M*-modifiers by tapping the Alt keys. You might also want to increase the font size a bit using *C-(6 -1 1)*."
 "
 
 ** Layer *3*
@@ -96,7 +96,7 @@ This layer houses special signs, particularly those of a more lingual kind than 
 These four layers together house almost all signs found on a normal keyboard. Layers *5*, *6*, *7* and *8* house Greek letters, Emoji and mathematical signs but rather than go through them here it is better to explain how to draw them on the fly.
 
 ** Drawing keyboard layers
-The Emacs help menu is bound to *C-(1 0 -5)*, so the key under your left pinky (and *C-h* in the main layout). By typing *C-(1 0 -5) (3 0 -2)*, so by opening the help menu and pressing the key under your left index finger shifted to the third layer, you can execute ~daselt-xkb-draw-layer~. You will be asked to choose a layer based on its number. Since you might have forgotten where a particular number is, you can always look at the fourth layer by pressing *(1 0 2)*. Similarly, you can look at the *0*-th layer (the modifier layer) by pressing (1 0 -2). The chosen layer will be displayed in a maximised window and you will be asked a yes-or-no question on whether you want to restore the previous window configuration or not. Note that, if you have set ~use-short-answers~ to t, you can press *(1 0 2)* instead of *y* and *(1 0 -2)* instead of *n* to answer yes-or-no questions. More generally, *y* and *n* are replaced by the values of *(1 0 2)* and *(1 0 -2)* in multiple-choice-queries and the like while the symbols in these positions are replaced by *(5 0 2)* and *(5 0 -2)*. Since this translation uses advice, it can be disabled by setting ~daselt-translate-choices~ to ~nil~ (before starting ~daselt-mode~). Note that occasionally prompts of commands display the non-translated characters.
+The Emacs help menu is bound to *C-(1 0 -5)*, so the key under your left pinky (and *C-h* in the main layout). By typing *C-(1 0 -5) (4 0 -2)*, so by opening the help menu and pressing the key under your left index finger shifted to the fourth layer, you can execute ~daselt-xkb-draw-layer~. You will be asked to choose a layer based on its number. Since you might have forgotten where a particular number is, you can always look at the fourth layer by pressing *(1 0 2)*. Similarly, you can look at the *0*-th layer (the modifier layer) by pressing (1 0 -2). The chosen layer will be displayed in a maximised window and you will be asked a yes-or-no question on whether you want to restore the previous window configuration or not. Note that, if you have set ~use-short-answers~ to t, you can press *(1 0 2)* instead of *y* and *(1 0 -2)* instead of *n* to answer yes-or-no questions. More generally, *y* and *n* are replaced by the values of *(1 0 2)* and *(1 0 -2)* in multiple-choice-queries and the like while the symbols in these positions are replaced by *(5 0 2)* and *(5 0 -2)*. Since this translation uses advice, it can be disabled by setting ~daselt-translate-choices~ to ~nil~ (before starting ~daselt-mode~). Note that occasionally prompts of commands display the non-translated characters.
 
 Note also that, if you choose to not return to the previous window configuration or press the wrong key, you can still navigate back using the shortcut *C-(6 0 -5)* (running ~tab-bar-history-back~).
 
@@ -116,7 +116,7 @@ Here we can see the *C-1*-layer, the most basic layer of the shortcut layout:
   (daselt-base-capture-inserted-text #'daselt-bind-draw-bindlist-layer 'daselt-daselt-mode-map-bindlist "1" "C" "^s" "^M" "^S" "^H"))
 
 "
-Depending on your screen, this layer might be too large to display completely without line breaks unless you scale down your font size, which you can do using *C-(7 -1 -1)*.
+Depending on your screen, this layer might be too large to display completely without line breaks unless you scale down your font size, which you can do using *C-(6 -1 -1)*.
 
 This layer displays the archetypal assortment of shortcuts that Daselt is trying implement wherever it can. The other layers often implement the same general function on different structures, so if you know what the key does in general, you can often guess what it does in any particular layer. The contextual commands ~daselt-A-B-C~ are explained some more below, but you've already seen what they primarily do: *(0 -2)* usually does something like go left, *(0 2)* something like go right, *(0 -3)* goes up, *(0 3)* goes down, *(0 -4)* and *(0 4)* go up/down or left/right but on a different level (or along a z-axis, where applicable), or there is an increase in units of measurement from inside to outside.
 
@@ -127,11 +127,11 @@ Let us take a quick look at the heuristics for other layers and modifiers. Not a
 
 - *C-2* concerns words, sentences and paragraphs, as well as subsentences, bookmarks, regexp searches and finding and saving files.
 
-- *C-3* and *C-6* concern balanced expressions. *C-3* is also for recentering windows and finding definitions.
+- *C-3* and *C-5* concern balanced expressions. *C-3* is also for recentering windows and finding definitions.
 
-- *C-4* is globally empty to allow for mode-specific bindings (except for *C-(4 0 2)*, which has a special function, see in [[~daselt-C-3-0-2~]]).
+- *C-4* is globally empty to allow for mode-specific bindings (except for *C-(4 0 2)*, which has a special function, see in [[~daselt-C-4-0-2~]]).
 
-- *C-5* concerns tabs, frames and buffers.
+- *C-6* concerns tabs, frames and buffers.
 
 - *C-7* is also empty to allow for mode specific bindings.
 
@@ -145,12 +145,12 @@ Combinations using other modifiers usually fall into the same layer-specific par
 
 - *s* is in-between the two: it can easiest be applied discretely, by holding down _Space_ and tapping an _Alt_ key, but it can still fairly easily be applied continuously by holding down either _2_ or _0_ in the number row (or your keyboard equivalent). It is thus used both for discrete and for contiuous commands, in particular variants of commands that are on a *C*-layer. For instance, *C-(2 -1 -3)* houses ~backward-kill-word~ while ~*s-(2 -1 -3)*~ houses ~backward-kill-paragraph~.
 
-- *H* is used for StumpWM commands or other window-manager- or desktop-environment-specific commands. There are some exceptions to this on higher layers, but probably the only ones you'll be using daily are commands concerning Emacs windows, which are on *H-2* and *H-8*. The idea behind this is that the main layout has an *H*-modifier at (1 1 0) that can be applied with a thumb, so that you can use your other fingers to move between and split windows. Note that on some systems, for currently unknown reasons, *H*-modifiers start to act like level 5 shifts when held along with other shifts. You can test this behavior by tapping *H-(2 0 -1)*. If your system is unaffected your window will split below, and you can delete the new window with *H-(2 0 4)*. Otherwise, you can set ~daselt-mode-exchange-H-2-H-6~ to t, which is a temporary fix until the issue is solved.
+- *H* is used for StumpWM commands or other window-manager- or desktop-environment-specific commands. There are some exceptions to this on higher layers, which StumpWM currently cannot use anyway: Emacs window commands are on *H-2* and *H-7*, and some search commands (Swiper and Icicles searches) are on *H-3*, *H-5*, *s-H-2* and *s-H-3*. Probably the only ones you'll be using daily are those concerning Emacs windows. These mirror StumpWM's frame commands place for place, one layer up: what *H-(1 0 X)* does to StumpWM frames, *H-(2 0 X)* does to Emacs windows. The idea behind this is that the main layout has an *H*-modifier at (1 1 0) that can be applied with a thumb, so that you can use your other fingers to move between and split windows. Note that on some systems, for currently unknown reasons, *H*-modifiers start to act like level 5 shifts when held along with other shifts. You can test this behavior by tapping *H-(2 0 -1)*. If your system is unaffected your window will split below, and you can delete the new window with *H-(2 0 4)*. Otherwise, you can set ~daselt-mode-exchange-H-2-H-6~ to t, which is a temporary fix until the issue is solved.
 
 - *A* is used for bad key combinations.
 
 ** Shortcut Help Functions
-You can draw any layer of any bindlist using *C-(1 0 -5) (3 0 2)* (triggering ~daselt-bind-draw-bindlist-layer~). You will be asked for a bindlist (by default the ~daselt-daselt-mode-map-bindlist~ which houses global bindings), a layer and modifiers. More generally, you can draw the bindings in all bindlists whose names match a regular expression with commands, coordinates and modifiers matching regular expressions using *C-(1 0 -5) (3 0 3)* (triggering ~daselt-bind-draw-bindings-from-regexps~). This command allows for very fine-grained layout analyses of Daselt's layout (and your own [[Writing Your Own Bindlists][user-generated bindlists]]). Look at its command description for a more complete overview and usage examples. If you are using the package ~embark~ then you can also look up key bindings through *M-(1 0 -3)* (triggering ~embark-bindings~). Also, you can use *C-(1 0 -5) k* to find out the binding on any key.
+You can draw any layer of any bindlist using *C-(1 0 -5) (4 0 2)* (triggering ~daselt-bind-draw-bindlist-layer~). You will be asked for a bindlist (by default the ~daselt-daselt-mode-map-bindlist~ which houses global bindings), a layer and modifiers. More generally, you can draw the bindings in all bindlists whose names match a regular expression with commands, coordinates and modifiers matching regular expressions using *C-(1 0 -5) (4 0 3)* (triggering ~daselt-bind-draw-bindings-from-regexps~). This command allows for very fine-grained layout analyses of Daselt's layout (and your own [[Writing Your Own Bindlists][user-generated bindlists]]). Look at its command description for a more complete overview and usage examples. If you are using the package ~embark~ then you can also look up key bindings through *s-(1 0 -3)* (triggering ~embark-bindings~). Also, you can use *C-(1 0 -5) k* to find out the binding on any key.
 
 ** Customization
 Throughout this tutorial, a variety of options are mentioned that you can set for specific behavior. Emacs features a customization interface whose daselt-shortcut is on *s-(1 -1 2)*. Note that in Daselt *(0 4)* acts as a \"closing key\", and accordingly the command to close special interfaces, like the customization interface, is on *(4 0 4)*.
@@ -190,14 +190,14 @@ A contextual binding is a binding to a command that acts differently in differen
 Each contextual command is called ~daselt-PLACE~, where ~PLACE~ is the place of the corresponding key in the layout, given by a prefix and the coordinates (without brackets).
 Since these commands (by default) override local maps, they might need to be adapted to fit your local situation. For this, each contextual command comes with an option ~daselt-PLACE-contexts-list~, which you can use to modify the behavior of the command in specific major or minor modes. Let us take look at the most important contextual commands:
 
-*** ~daselt-C-3-0-2~
-This key is supposed to be a /completion key/ similar to how _TAB_ is usually used. It expands yasnippets, cdlatex-environments or abbrevs and follows links. Otherwise its actions are mode-specific (but usually it goes to the next environment or item). You can customize the mode-specific behavior of this command using the option ~daselt-C-3-0-2-contexts-list~.
+*** ~daselt-C-4-0-2~
+This key is supposed to be a /completion key/ similar to how _TAB_ is usually used. It expands yasnippets, cdlatex-environments or abbrevs and follows links. Otherwise its actions are mode-specific (but usually it goes to the next environment or item). You can customize the mode-specific behavior of this command using the option ~daselt-C-4-0-2-contexts-list~.
 
-Note that you can use *C-(3 0 2)* to follow any link in this tutorial. If you follow a link, you can use *C-(1 -1 -1)* to return to your previous position if you are still in the tutorial and  *C-(6 -1 -1)* to return from some other buffer to the tutorial buffer.
+Note that you can use *C-(4 0 2)* to follow any link in this tutorial. If you follow a link, you can use *C-(1 -1 -1)* to return to your previous position if you are still in the tutorial and  *C-(5 -1 -1)* to return from some other buffer to the tutorial buffer.
 
 *** ~daselt-C-1-0-2~
 As mentioned, *C-(1 0 2)* generally acts like the right arrow key. However, when point is at the end of the minibuffer, it instead exits the minibuffer. You can turn off this behavior by "
-(if (bound-and-true-p daselt-stump) "overrriding the binding in the ~minibuffer-local-map~ using a user-defined bindlist." "modifying ~daselt-1-0-1-contexts-list~")
+(if (bound-and-true-p daselt-stump) "overrriding the binding in the ~minibuffer-local-map~ using a user-defined bindlist." "modifying ~daselt-C-1-0-2-contexts-list~")
 
 "
 
@@ -257,7 +257,7 @@ The keys *C-(1 0 -2)*, *C-(1 0 3)* and *C-(1 0 -3)* are similarly contextual:
 
 (if daselt-yasnippet
     "** Yasnippet
-It has already been [[** *C-(3 0 2)*][mentioned]] that *C-(3 0 2)* is used to expand yasnippets (as well as expanding abbrevs and following links). Moreover, while you fill the fields of a snippet you can use *C-(3 0 -3)* to navigate to the previous field and *C-(3 0 3)* to navigate to the next.
+It has already been [[~daselt-C-4-0-2~][mentioned]] that *C-(4 0 2)* is used to expand yasnippets (as well as expanding abbrevs and following links). Moreover, while you fill the fields of a snippet you can use *C-(4 0 -3)* to navigate to the previous field and *C-(4 0 3)* to navigate to the next.
 ")
 
 "
@@ -277,7 +277,7 @@ Though vanilla Emacs suffices to run Daselt, it can be greatly improved by addin
 - A minibuffer completion framework. Vertico is very popular and solid. A more powerful but involved framework is [[https://www.emacswiki.org/emacs/Icicles][Icicles]]. Daselt has fairly complete configurations for both.
 
 * Tips and Tricks
-Daselt can completely revamp the way you use abbrevs. For this, for this, remember that the expansion of abbrevs can be triggered by *C-(3 0 2)*, which is almost effortless to type. So you can keep ~abbrev-mode~ turned off globally and use *C-(3 0 2)* to expand abbrevs, which allows you to use many more strings as abbrevs, including single letters and words. With this, you can create abbrevs for all most common words and phrases, which over time allows you to about halve the amount of letters you have to type. This is particularly effective if you use [[https://gitlab.com/nameiwillforget/abbrev-chain][abbrev-chain]] to structure your abbrevs.
+Daselt can completely revamp the way you use abbrevs. For this, for this, remember that the expansion of abbrevs can be triggered by *C-(4 0 2)*, which is almost effortless to type. So you can keep ~abbrev-mode~ turned off globally and use *C-(4 0 2)* to expand abbrevs, which allows you to use many more strings as abbrevs, including single letters and words. With this, you can create abbrevs for all most common words and phrases, which over time allows you to about halve the amount of letters you have to type. This is particularly effective if you use [[https://gitlab.com/nameiwillforget/abbrev-chain][abbrev-chain]] to structure your abbrevs.
 
 * Customization
 ** Writing Your Own Bindlists
@@ -292,7 +292,7 @@ Putting your bindings into bindlists has a variety of advantages:
 
 - they can be visualized using the help functions already introduced.
 
-- they can be quickly navigated to using *s-C-(1 1 -4)*/~daselt-dirs-find-bindlists-file~.
+- they can be quickly navigated to using *s-C-(1 1 -4)*/~daselt-configuration-find-entry-file~.
 
 - if there is an error in any bindlist, even if the error is due to an unbalanced expression, it does not result in an error when starting ~daselt-mode~, only a warning telling you the file where the error occured (similar is true for all files ~daselt-mode~ loads except for the core functionalities).
 

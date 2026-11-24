@@ -23,6 +23,7 @@
 ;;;;;;;; 2--1
  ((2 -1 -3) . #'emms-browser-clear-playlist)
  ((2 -1 -2) . #'emms-browser-prev-non-track)
+ ((2 -1 2) . #'emms-browser-next-non-track)
 
 ;;;;;;;; 2-0
  ((2 0 -5) . #'emms-browser-lookup)
@@ -42,8 +43,8 @@
 ;;;;;;;; 4-0
  ((4 0 -5) . #'daselt-emms-browser-lookup-map)
  ((4 0 -2) . #'emms-browser-add-tracks)
- ((4 0 -1) . #'emms-browser-bury-buffer)
  ((4 0 2) . #'emms-browser-add-tracks-and-play)
+ ((4 0 4) . #'emms-browser-bury-buffer)
  ((4 0 5) . #'daselt-emms-browser-search-map)
 
 ;;;;;;; 8

@@ -9,10 +9,10 @@
  ((5 -1 4) . #'magit-visit-thing)
 
 ;;;;;;;; 5-0
- ((5 0 -3) . #'magit-diff-show-or-scroll-up)
+ ((5 0 -3) . #'magit-diff-show-or-scroll-down)
  ((5 0 -2) . #'magit-unstage)
  ((5 0 2) . #'magit-stage)
- ((5 0 3) . #'magit-diff-show-or-scroll-down)
+ ((5 0 3) . #'magit-diff-show-or-scroll-up)
  ((5 0 5) . #'magit-browse-thing)
 
 ;;;;;;;; 5-1
@@ -31,7 +31,6 @@
  ((7 -1 4) . #'magit-dired-jump)
 
 ;;;;;;;; 7-0
- ((7 0 -3) . #'magit-section-up)
  ((7 0 -2) . #'magit-unstage-all)
  ((7 0 2) . #'magit-stage-all)
 
@@ -44,8 +43,9 @@
  ((8 -1 4) . #'magit-section-cycle)
 
 ;;;;;;;; 8-0
- ((8 0 -2) . #'magit-section-backward-sibling)
- ((8 0 2) . #'magit-section-forward-sibling)
+ ((8 0 -4) . #'magit-section-backward-sibling)
+ ((8 0 -3) . #'magit-section-up)
+ ((8 0 4) . #'magit-section-forward-sibling)
 
 ;;;;;;;; 8-1
  ((8 1 -3) . #'magit-copy-buffer-revision)

@@ -2,8 +2,8 @@
 (elgrep-mode-map
 ;;;;; Coordinates
 ;;;;;;; 4
-;;;;;;;; 4--1
- ((4 -1 -4) . #'elgrep-rerun)
+;;;;;;;; 4-1
+ ((4 1 -2) . #'elgrep-rerun)
 
 ;;;;;; C-
 ;;;;;;; C-4

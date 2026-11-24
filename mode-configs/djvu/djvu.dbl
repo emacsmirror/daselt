@@ -25,7 +25,6 @@
 
 ;;;;;;; 2
 ;;;;;;;; 2--1
- ((2 -1 -4) . #'djvu-revert-buffer)
  ((2 -1 -2) . #'djvu-bookmark)
  ((2 -1 2) . #'djvu-save-bookmarks)
  ((2 -1 4) . #'djvu-reformat-bookmarks)
@@ -40,6 +39,7 @@
 
 ;;;;;;;; 2-1
  ((2 1 -3) . #'djvu-rect-region-url)
+ ((2 1 -2) . #'djvu-revert-buffer)
  ((2 1 3) . #'djvu-resolve-all-urls)
  ((2 1 4) . #'djvu-switch-annot)
 
@@ -80,8 +80,8 @@
 ;;;;; Coordinates
 ;;;;;;; 1
 ;;;;;;;; 1--1
- ((1 -1 -4) . #'djvu-next-page)
- ((1 -1 4) . #'djvu-prev-page)
+ ((1 -1 -4) . #'djvu-prev-page)
+ ((1 -1 4) . #'djvu-next-page)
 
 ;;;;;;;; 1-0
  ((1 0 -4) . #'scroll-down-command)
@@ -93,8 +93,6 @@
  ((1 1 4) . #'djvu-switch-text)
 
 ;;;;;;; 2
-;;;;;;;; 2--1
- ((2 -1 -4) . #'djvu-revert-buffer)
 
 ;;;;;;;; 2-0
  ((2 0 -4) . #'djvu-switch-read)
@@ -104,6 +102,7 @@
  ((2 0 5) . #'djvu-save)
 
 ;;;;;;;; 2-1
+ ((2 1 -2) . #'djvu-revert-buffer)
  ((2 1 4) . #'djvu-switch-annot)
 
 ;;;;;;; 4
@@ -141,36 +140,36 @@
 ;;;;;; C-
 ;;;;;;; C-4
 ;;;;;;;; C-4--1
- (("C-" . (4 -1 -4)) . #'djvu-next-page)
- (("C-" . (4 -1 4)) . #'djvu-prev-page)
+ (("C-" . (4 -1 -4)) . #'djvu-prev-page)
+ (("C-" . (4 -1 4)) . #'djvu-next-page)
 
 ;;;;;;;; C-4-0
- (("C-" . (4 0 -5)) . #'djvu-save)
+ (("C-" . (4 0 -5)) . #'djvu-revert-buffer)
  (("C-" . (4 0 -4)) . #'djvu-switch-outline)
  (("C-" . (4 0 -2)) . #'djvu-goto-page)
  (("C-" . (4 0 2)) . #'djvu-view)
  (("C-" . (4 0 4)) . #'djvu-switch-bookmarks)
- (("C-" . (4 0 5)) . #'djvu-revert-buffer)
+ (("C-" . (4 0 5)) . #'djvu-save)
 
 ;;;;;;;; C-4-1
  (("C-" . (4 1 -4)) . #'djvu-kill-doc)
  (("C-" . (4 1 4)) . #'djvu-quit-window)
 
-;;;;;;; C-5
-;;;;;;;; C-5--1
- (("C-" . (5 -1 -4)) . #'djvu-switch-read)
- (("C-" . (5 -1 -3)) . #'djvu-split-word-internal)
- (("C-" . (5 -1 2)) . #'djvu-merge-lines-internal)
- (("C-" . (5 -1 3)) . #'djvu-merge-words-internal)
- (("C-" . (5 -1 4)) . #'djvu-switch-text)
+;;;;;;; C-7
+;;;;;;;; C-7--1
+ (("C-" . (7 -1 -4)) . #'djvu-switch-read)
+ (("C-" . (7 -1 -3)) . #'djvu-split-word-internal)
+ (("C-" . (7 -1 2)) . #'djvu-merge-lines-internal)
+ (("C-" . (7 -1 3)) . #'djvu-merge-words-internal)
+ (("C-" . (7 -1 4)) . #'djvu-switch-text)
 
-;;;;;;;; C-5-0
- (("C-" . (5 0 -3)) . #'djvu-resize-internal)
- (("C-" . (5 0 -2)) . #'djvu-remove-linebreaks-internal)
- (("C-" . (5 0 2)) . #'djvu-merge-mapareas)
+;;;;;;;; C-7-0
+ (("C-" . (7 0 -3)) . #'djvu-resize-internal)
+ (("C-" . (7 0 -2)) . #'djvu-remove-linebreaks-internal)
+ (("C-" . (7 0 2)) . #'djvu-merge-mapareas)
 
-;;;;;;;; C-5-1
- (("C-" . (5 1 -3)) . #'djvu-update-color-internal)
- (("C-" . (5 1 2)) . #'djvu-update-url-internal)
- (("C-" . (5 1 3)) . #'djvu-switch-annot)
- (("C-" . (5 1 4)) . #'djvu-switch-shared))
+;;;;;;;; C-7-1
+ (("C-" . (7 1 -3)) . #'djvu-update-color-internal)
+ (("C-" . (7 1 2)) . #'djvu-update-url-internal)
+ (("C-" . (7 1 3)) . #'djvu-switch-annot)
+ (("C-" . (7 1 4)) . #'djvu-switch-shared))

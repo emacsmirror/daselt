@@ -4,8 +4,8 @@
 ;;;;;;; 1
 ;;;;;;;; 1--1
  ((1 -1 -4) . org-columns)
- ((1 -1 -2) org-speed-move-safe 'org-forward-heading-same-level)
- ((1 -1 1) org-speed-move-safe 'org-backward-heading-same-level)
+ ((1 -1 -2) org-speed-move-safe 'org-backward-heading-same-level)
+ ((1 -1 2) org-speed-move-safe 'org-forward-heading-same-level)
  ((1 -1 3) . org-cut-subtree)
  ((1 -1 4) . org-goto)
 
@@ -28,10 +28,10 @@
 ;;;;;;;; 2-0
  ((2 0 -4) . org-sparse-tree)
  ((2 0 -3) . org-set-tags-command)
- ((2 0 -2) . org-next-block)
+ ((2 0 -2) . org-previous-block)
  ((2 0 -1) . org-agenda)
  ((2 0 1) . org-inc-effort)
- ((2 0 2) . org-previous-block)
+ ((2 0 2) . org-next-block)
  ((2 0 3) . org-set-effort)
  ((2 0 4) . org-table)
 
@@ -40,7 +40,6 @@
  ((3 -1 -2) org-priority 32)
  ((3 -1 2) org-priority 65)
  ((3 -1 3) progn (forward-char 1) (call-interactively 'org-insert-heading-respect-content))
- ((3 -1 4) . org-metadown)
 
 ;;;;;;;; 3-0
  ((3 0 -4) org-priority 66)
@@ -54,18 +53,19 @@
  ((4 -1 -3) . org-mark-subtree)
  ((4 -1 2) . org-refile)
  ((4 -1 3) . org-archive-subtree-default-with-confirmation)
- ((4 -1 4) . org-metaleft)
 
 ;;;;;;;; 4-0
- ((4 0 -3) . org-metaright)
- ((4 0 3) . org-metaup)
+ ((4 0 -3) . org-metaup)
+ ((4 0 -2) . org-metaleft)
+ ((4 0 2) . org-metaright)
+ ((4 0 3) . org-metadown)
  ((4 0 4) . org-sort)
  ((4 0 5) . org-display-outline-path)
 
 ;;;;;;;; 4-1
- ((4 1 -5) . org-shiftmetaright)
+ ((4 1 -5) . org-shiftmetaleft)
  ((4 1 2) . org-toggle-comment)
- ((4 1 5) . org-shiftmetaleft)
+ ((4 1 5) . org-shiftmetaright)
 
 ;;;;;;; 5
 ;;;;;;;; 5-0

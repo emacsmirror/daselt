@@ -154,7 +154,7 @@ This function does not include the full path or trailing slashes in the result."
   "Return the names of definitions in FILENAME, listed by definition type.
 
 Works for definition types in `daselt-base-definition-types-list'."
-  (declare (ftype (function (string) void)))
+  (declare (ftype (function (string) t)))
   (let ((buf (current-buffer)))
     (set-buffer (find-file-noselect filename))
     (prog1 (remq nil (mapcar (lambda (deftype)
@@ -200,7 +200,7 @@ PROPERTIES is t, read without properties."
 
 The text currently in the region is deleted, and ARG is inserted at the end of
 the selection."
-  (declare (ftype (function (string) void)))
+  (declare (ftype (function (string) t)))
   (let* ((beg (region-beginning))
          (end (region-end)))
     (goto-char end)
@@ -431,7 +431,7 @@ effects."
   "Return the ending position of the sexp beginning at BEG.
 
 If BEG is not given, it is set using `point'."
-  (declare (ftype (function (&optional integer) void)))
+  (declare (ftype (function (&optional integer) t)))
   (let ((beg (or beg (point))))
     (save-excursion
       (goto-char beg)
@@ -458,7 +458,7 @@ This function modifies instances of the defined regex patterns."
 
 (defun daselt-base-remove-surrounding-brackets (str)
   "Remove the initial and final bracket in STR."
-  (declare (ftype (function (str) str))
+  (declare (ftype (function (string) string))
            (pure t))
   (let ((inibrapos (string-search "\(" str))
         (finbrapos (- (string-search "\)" (reverse str)))))
@@ -506,7 +506,7 @@ Make the result a symbol."
 
 Works for definitions in `daselt-base-definition-types-list'."
   (declare
-   (ftype (function () (or number boo)))
+   (ftype (function () (or number boolean)))
    (side-effect-free nil))
   (beginning-of-defun)
   (let ((end (save-excursion
@@ -608,7 +608,7 @@ thus marking a line other than the one point was originally in."
 
 (defun daselt-base-generate-newlines (k)
   "Generate a string containing K newlines."
-  (declare (ftype (function (integer) void))
+  (declare (ftype (function (integer) t))
            (pure t))
   (cl-loop for i from 1 to k
            concat "\n"))
@@ -1340,7 +1340,7 @@ Unlike normal `search-forward', `daselt-base-search-at-line-start' returns nil
 if no match is found and does not cause an error.
 
 If WITHCOMMENTS is t, also include occurences that are commented out."
-  (declare (ftype (function (string &optional boolean) void)))
+  (declare (ftype (function (string &optional boolean) t)))
   (interactive "MSearch for string: ")
   (re-search-forward (rx-to-string
                       (remq nil `(: line-start
@@ -1349,6 +1349,88 @@ If WITHCOMMENTS is t, also include occurences that are commented out."
                                     (literal ,str))))
                      (if (region-active-p) (region-end) nil)
                      t))
+;;;; Directory utilities
+;; These two generic utilities survived the removal of the old
+;; `daselt-dirs' configuration machinery; several configuration
+;; files use them to walk directories of configuration files.
+
+(defun daselt-base-recurse-through-directory (dir funtests &optional dirtest lstcolfun allfiles sortfun contt)
+  "Recursively apply functions to files in DIR based on condition tests.
+
+This function traverses the directory structure of DIR and applies specified
+functions to files that satisfy condition tests. The tests and functions are
+specified in FUNTESTS, a list of condition-function pairs (like FUNCTION .
+TEST). Each TEST takes two arguments: IDX, the index of the position of the file
+in the folder, and LIST, the list of file names. Each FUNCTION takes one
+argument, the file name.
+
+Optional behavior:
+
+- DIRTEST: A function that determines if a directory should be recursed into.
+
+- LSTCOLFUN: Collects results using this function if given, otherwise defaults
+  to `list', preserving directory structure.
+
+- ALLFILES: Include hidden files if set to non-nil.
+
+- SORTFUN: A sorting function for directory contents, applied if provided.
+
+- CONTT: If non-nil, continue applying tests even after the first match."
+  (declare (ftype (function (string
+                             list
+                             &optional (function (string) boolean)
+                             (function (list t) list)
+                             boolean
+                             (function (list) list)
+                             boolean)
+                            t)))
+  (daselt-base-funcalls-recursively
+   dir
+   funtests
+   (lambda (idx lst)
+     (and (file-directory-p (nth idx lst))
+          (if dirtest (funcall dirtest (nth idx lst)) t)))
+   (lambda (directory)
+     (let ((maybesorted (directory-files directory t
+                                         (if allfiles
+                                             (rx (or (: (not ".") (* not-newline))
+                                                     (: "." (+ (not ".")))))
+                                           "\\`[^.]")
+                                         sortfun)))
+       (if sortfun
+           (funcall sortfun maybesorted)
+         maybesorted)))
+   (lambda (lst result)
+     (if result
+         (append lst (list result))
+       lst))
+   lstcolfun
+   nil
+   nil
+   contt))
+
+(defun daselt-base-act-on-sexps-in-file (filepath function &optional untangle)
+  "Process all lists in the file with FILEPATH by executing FUNCTION on each.
+
+Map lists are identified by starting with a newline and backquote (`). The
+results can be collected using `list' or `append' if UNTANGLE is non-nil."
+  (declare (ftype (function (string (function () t) &optional boolean) t)))
+  (let ((buffer (current-buffer)))
+    (set-buffer (find-file-noselect filepath))
+    (prog1 (save-excursion
+             (cl-labels ((mark-and-unmark-sexp ()
+                           (mark-sexp)
+                           (prog1 (funcall function)
+                             (progn (deactivate-mark)
+                                    (forward-sexp)))))
+               (daselt-base-goto-min)
+               (cl-loop while (search-forward "\(" nil t)
+                        do (backward-char)
+                        if untangle
+                        append (mark-and-unmark-sexp)
+                        else collect (mark-and-unmark-sexp))))
+      (set-buffer buffer))))
+
 ;;;; Provide
 (provide 'daselt-base)
 ;;; daselt-base.el ends here

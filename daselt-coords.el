@@ -125,6 +125,7 @@
 (require 'table)
 (require 'org-compat)
 (require 'daselt-base)
+(require 'daselt-eieio)
 
 (declare-function org-table-align "org-table" nil)
 (declare-function daselt-bind-p "daselt-bind" (obj))
@@ -456,11 +457,14 @@ Remove the layer coordinate from each coordinate list."
 (defun daselt-coords-p (list)
   "Return t if LIST is a valid daselt-coords coordinate list.
 
-This means it consists entirely of numbers."
+This means it consists entirely of numbers, or it is a
+`daselt-coords' EIEIO object."
   (declare (ftype (function (list) boolean))
            (pure t))
-  (and (proper-list-p list)
-       (daselt-base-forall-p list #'numberp)))
+  (or (and (eieio-object-p list)
+           (object-of-class-p list 'daselt-coords))
+      (and (proper-list-p list)
+           (daselt-base-forall-p list #'numberp))))
 
 ;;;;;; Boundaries
 (defun daselt-coords-boundaries (coordslist)
@@ -776,7 +780,7 @@ documentation."
   (declare (ftype (function (integer integer integer integer integer integer
                                      ;; (list (cons (list number) t)) ; Compiler complains.
                                      list &optional boolean)
-                            void)))
+                            t)))
   (table-insert colnum rownum nil 1)
   (cl-loop for row from firstrow to lastrow
            do (cl-loop for place from firstcol to lastcol
@@ -801,7 +805,7 @@ documentation."
   (declare (ftype (function (integer integer integer integer integer integer
                                      ;; (list (cons (list number) t)) ; Compiler complains.
                                      list &optional boolean)
-                            void)))
+                            t)))
   (unless noupperrow
     (insert "|-\n")
     (insert "|")
@@ -892,7 +896,7 @@ The default for LAYOUT is the `symbol-value' of `daselt-dfk-layout' or
 `daselt-xkb-layout' if that is undefined.
 
 If ORG is t, draw an org-table."
-  (declare (ftype (function (integer &optional boolean (list (list (list t)))) void)))
+  (declare (ftype (function (integer &optional boolean (list (list (list t)))) t)))
   (interactive (list (string-to-number
                       (nth 1 (eval ; This macro is a hack to get around the different arity of `daselt--translate-read-multiple-choice' and `read-multiple-choice'.
                               `(read-multiple-choice
@@ -927,7 +931,7 @@ By default, LAYER is the first layer of `daselt-dfk-layout' or
 
 Use an org table if ORG is t."
   (declare (ftype (function (&optional (list (list t)) boolean)
-                            void)))
+                            t)))
   (interactive)
   (let* ((layer (or layer (daselt-coords-get-layer
                            (daselt-coords-coordinatize-layout

@@ -1,0 +1,129 @@
+#+title: Daselt-abv keybindings
+#+author: Alexander Praehauser
+
+This file records the keybindings the Daselt-abv integration
+assigns outside of the abbrev tables, and the layer conventions
+they follow.  It is the place to look when a binding has to be
+added, moved or freed.
+
+* The layer 4 / 7 convention for per-mode commands
+
+Daselt binds the global shortcut layout (500+ commands) in
+~daselt-mode-map~, which lives in ~emulation-mode-map-alists~ and
+therefore supersedes most other keymaps.  Scanning
+~mode-configs/daselt-mode/daselt-mode.dbl~ shows that it uses
+~C-~ bindings only on layers 1, 2, 3, 5, 6 and 8.  The ~C-~
+positions of layers 4 and 7 are left to the mode configurations
+and minor packages:
+
+- layer 4 and layer 7 keys with the ~C-~ modifier carry the
+  per-mode / per-package commands in the mode configs (see the
+  ~C-4-1~ and ~C-7-1~ sections of auctex.dbl, org.dbl,
+  icicles-special-customs.dbl, emacs.dbl and so on),
+- the unmodified layer 7 home-row keys are navigation
+  (~beginning-of-buffer~, ... ~end-of-buffer~), so row 0 of
+  layer 7 is mostly taken even without ~C-~.
+
+New daselt-abv bindings should therefore be placed on ~C-~
+positions of layer 4 or 7 that no other map in the active lookup
+chain binds (the composed local minibuffer map is shadowed by
+~daselt-mode-map~ and ~icicles-mode-map~, so entries there count
+too; row 1 of layer 7 currently only uses the outer columns
+$(7\,1\,-5)$ and $(7\,1\,5)$ in ~icicles-mode-map~).
+
+* The ei choice interface in the minibuffer
+
+The choice interface of =ei-interface= (used by abv's
+~abv-find-current~, ~abv-edit-current~, ~abv-add-current~ and
+friends) reads through the minibuffer with three special commands
+bound in ~ei-choose-minibuffer-map~.  That map is *composed over*
+whatever local map the minibuffer read installs
+(~minibuffer-local-completion-map~ and friends, plus whatever
+Icicles put there), so unlike the minibuffer maps themselves it is
+never replaced or overwritten: its bindings are active during
+every choice completion, and everything else falls through to the
+minibuffer maps below it.
+
+Stock bindings (plain Emacs): ~M-a~ actions menu, ~M-h~ candidate
+info, ~M-,~ back.  Daselt bindings (mode-configs/abv/abv.dbl):
+
+| Command                        | Coordinate | Action                                     |
+|--------------------------------+------------+--------------------------------------------|
+| ~ei-choose-back~               | C-(7 1 -2) | go back to the previous container          |
+| ~ei-choose-describe-candidate~ | C-(7 1 0)  | describe the entry named in the minibuffer |
+| ~ei-choose-actions~            | C-(7 1 2)  | open the action menu of the object         |
+
+The three keys sit on the bottom row of layer 7: back on the left,
+actions on the right, describe between them.  The interface's
+minibuffer prompt hint and its action-menu help text are derived
+from the keys actually bound in ~ei-choose-minibuffer-map~
+(~ei-choose-prompt-hint~ set to ~t~), so under Daselt the
+minibuffer advertises these keys instead of M-a, M-h and M-,.
+
+The same ~ei-edit~ descent also treats boolean and number slots as
+leaves now: descending into the constants ~t~/~nil~ used to loop
+endlessly on the symbol-property menu ("Edit property of symbol:
+t" -> value -> t ...); a replacement value is read directly
+instead.
+
+* Edit and review buffers
+
+Bound in mode-configs/abv/abv.dbl.  Two patterns, both on ~C-~
+keys of layer 4:
+
+- Buffers finished through the contextual ~daselt-C-4-0-2~ (an
+  entry in ~daselt-C-4-0-2-contexts-list~) finish on C-(4 0 2) and
+  cancel on C-(4 0 -2).
+- Recursive-edit review buffers finish on C-(4 -1 2) and abort on
+  C-(4 -1 -2).  They stay off C-(4 0 2) because ~daselt-C-4-0-2~
+  tries to expand an abbrev before it reaches the contexts list.
+
+| Keymap                                           | Bindings                                                                     |
+|--------------------------------------------------+------------------------------------------------------------------------------|
+| ~abv-language-table-add-words-batch-mode-map~    | C-(4 0 2) finish, C-(4 0 -2) cancel, C-(4 0 -3) move line, C-(4 0 -4) name line, C-(4 0 3) exclude line |
+| ~abv-vterm-compose-mode-map~                     | C-(4 0 2) commit, C-(4 0 -2) cancel                                          |
+| ~abv-morph-seq-edit-mode-map~                    | C-(4 -1 2) finish, C-(4 -1 -2) abort                                         |
+| ~abv-latex-review-map~                           | C-(4 -1 2) finish, C-(4 -1 -2) abort                                         |
+| ~abv-table-integrate--leftover-review-mode-map~  | C-(4 -1 2) confirm, C-(4 -1 -2) abort                                        |
+| ~abv-table-integrate--classification-mode-map~   | C-(4 -1 2) confirm, C-(4 -1 -2) abort                                        |
+
+The read-only drill buffer of ~abv-syntax-help-word~
+(~abv-syntax-help-word-mode-map~) follows the list-buffer pattern
+of dired, ibuffer and bookmark: unmodified (4 0 2) inserts the
+result of the row at point, (4 0 4) quits.
+
+* Global commands
+
+The everyday abv commands are bound in ~daselt-mode-map~
+(mode-configs/daselt-mode/daselt-mode.dbl), on the abbrev slots of
+layer 1, each guarded by ~daselt-abv~ so that plain abbrev commands
+(or nothing) take the slot without abv:
+
+| Key           | With ~daselt-abv~        | Without                    |
+|---------------+--------------------------+----------------------------|
+| C-(3 -1 -2)   | ~abv-prefix-mark~        | ~abbrev-prefix-mark~       |
+| M-(1 0 -3)    | ~abv-find-in-cache~      | ~add-global-abbrev~        |
+| M-(1 0 -2)    | ~abv-add-dwim~           | ~add-mode-abbrev~          |
+| M-(1 0 2)     | ~abv-expand~             | ~inverse-add-mode-abbrev~  |
+| M-(1 0 3)     | ~abv-add~                | ~inverse-add-global-abbrev~ |
+| M-(1 0 5)     | ~abv-info~               | ~list-abbrevs~             |
+| M-C-(1 0 -4)  | ~abv-edit-current~       |                            |
+| M-C-(1 0 -3)  | ~abv-find-current~       |                            |
+| M-C-(1 0 -2)  | ~abv-descendants-add~    |                            |
+| M-C-(1 0 2)   | ~abv-edit-dwim~          |                            |
+| M-C-(1 0 5)   | ~abv-file~               | ~daselt-abbrev-save~       |
+| s-(1 0 2)     | ~abv-syntax-help-word~   |                            |
+
+The M-C- keys are the stronger variants of the M- keys above them:
+~abv-descendants-add~ under ~abv-add-dwim~, ~abv-edit-dwim~ under
+~abv-expand~ (it edits the morph sequence of the word just typed),
+~abv-file~ under ~abv-info~.  ~abv-syntax-help-word~ sits on the
+s- key of the same column as ~abv-expand~, since it shows what can
+be typed after an abbrev.  ~abv-vterm-mode~ keys live in
+mode-configs/vterm/vterm.dbl (C-(4 0 -3) expand, C-(4 0 -2)
+compose).
+
+Deliberately unbound: the ~abv-edit~ menu, which ~abv-edit-dwim~
+falls back to, and ~abv-remove~, used rarely enough for ~M-x~, as
+are the maintenance and one-off commands (~abv-retune~,
+~abv-rebind-*~, integration, corpus and LLM commands).

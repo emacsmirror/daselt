@@ -25,7 +25,6 @@
  (("C-" . (7 -1 3)) . #'prescient-toggle-literal-prefix)
 
 ;;;;;;;; C-7-0
- (("C-" . (7 0 -4)) . #'prescient-toggle-literal-prefix)
  (("C-" . (7 0 -3)) . #'prescient-toggle-char-fold)
  (("C-" . (7 0 -2)) . #'prescient-toggle-regexp)
  (("C-" . (7 0 2)) . #'prescient-toggle-fuzzy)

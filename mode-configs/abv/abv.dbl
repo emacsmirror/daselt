@@ -1,0 +1,98 @@
+;;;; abv-morph-seq-edit-mode-map
+;; Morph-sequence edits run in a recursive edit.  Like the other
+;; recursive-edit review buffers below, they finish on C-(4 -1 2)
+;; and abort on C-(4 -1 -2): `daselt-mode-map' owns C-(4 0 2), and
+;; `daselt-C-4-0-2' would try to expand an abbrev before finishing.
+(abv-morph-seq-edit-mode-map
+;;;;; Coordinates
+;;;;;; C-
+;;;;;;; C-4
+;;;;;;;; C-4--1
+ (("C-" . (4 -1 -2)) . #'abv-language-seq-edit-abort)
+ (("C-" . (4 -1 2)) . #'abv-language-seq-edit-finish))
+
+;;;; abv-latex-review-map
+(abv-latex-review-map
+;;;;; Coordinates
+;;;;;; C-
+;;;;;;; C-4
+;;;;;;;; C-4--1
+ (("C-" . (4 -1 -2)) . #'abort-recursive-edit)
+ (("C-" . (4 -1 2)) . #'exit-recursive-edit))
+
+;;;; abv-table-integrate
+(abv-table-integrate
+ (abv-table-integrate--leftover-review-mode-map
+;;;;; Coordinates
+;;;;;; C-
+;;;;;;; C-4
+;;;;;;;; C-4--1
+  (("C-" . (4 -1 -2)) . #'abort-recursive-edit)
+  (("C-" . (4 -1 2)) . #'abv-table-integrate--leftover-review-confirm))
+ (abv-table-integrate--classification-mode-map
+;;;;; Coordinates
+;;;;;; C-
+;;;;;;; C-4
+;;;;;;;; C-4--1
+  (("C-" . (4 -1 -2)) . #'abort-recursive-edit)
+  (("C-" . (4 -1 2)) . #'abv-table-integrate--classification-confirm)))
+
+;;;; abv-language-table-add-words-batch-mode-map
+;; Finishing goes through `daselt-C-4-0-2' (see
+;; `daselt-C-4-0-2-contexts-list'); the per-line marks sit around it:
+;; move (-3) and name (-4) send the word to another table, exclude
+;; (3) drops it for good.
+(abv-language-table-add-words-batch-mode-map
+;;;;; Coordinates
+;;;;;; C-
+;;;;;;; C-4
+;;;;;;;; C-4-0
+ (("C-" . (4 0 -4)) . #'abv-language-table-add-words-batch-name-line)
+ (("C-" . (4 0 -3)) . #'abv-language-table-add-words-batch-move-line)
+ (("C-" . (4 0 -2)) . #'abv-language-table-add-words-batch-cancel)
+ (("C-" . (4 0 2)) . #'abv-language-table-add-words-batch-finish)
+ (("C-" . (4 0 3)) . #'abv-language-table-add-words-batch-exclude-line))
+
+;;;; abv-syntax-help
+;; The read-only drill buffer of `abv-syntax-help-word' follows the
+;; list-buffer pattern (dired, ibuffer, bookmark): (4 0 2) acts on
+;; the row at point, (4 0 4) quits.
+(abv-syntax-help
+ (abv-syntax-help-word-mode-map
+;;;;; Coordinates
+;;;;;;; 4
+;;;;;;;; 4-0
+  ((4 0 2) . #'abv-syntax-help-insert-result)
+  ((4 0 4) . #'quit-window)))
+
+;;;; ei-choose-minibuffer-map
+;; The ei choice interface (`ei-choose', `ei-edit', ...) composes
+;; this map over whatever local map the minibuffer installs for
+;; each read, so these bindings are active during every choice
+;; completion and are not affected by the minibuffer maps
+;; themselves.  They follow the Daselt convention of binding
+;; per-mode commands on the C-modified keys of layers 4 and 7
+;; (the global `daselt-mode-map' leaves those to the modes); see
+;; doc/keybindings.org for the full story.  The interface also
+;; keeps its stock bindings (M-a actions, M-h info, M-, back);
+;; its minibuffer hint advertises these bindings in their place.
+(ei-choose-minibuffer-map
+;;;;; Coordinates
+;;;;;; C-
+;;;;;;; C-7
+;;;;;;;; C-7-1
+ (("C-" . (7 1 -2)) . #'ei-choose-back)
+ (("C-" . (7 1 0)) . #'ei-choose-describe-candidate)
+ (("C-" . (7 1 2)) . #'ei-choose-actions))
+
+;;;; abv-vterm
+;; The composition buffer of `abv-vterm-compose'.  Committing goes
+;; through `daselt-C-4-0-2' (see `daselt-C-4-0-2-contexts-list'),
+;; since `daselt-mode-map' owns C-(4 0 2); cancelling sits beside it.
+(abv-vterm
+ (abv-vterm-compose-mode-map
+;;;;; Coordinates
+;;;;;; C-
+;;;;;;; C-4
+;;;;;;;; C-4-0
+  (("C-" . (4 0 -2)) . #'abv-vterm-compose-cancel)))

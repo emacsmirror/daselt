@@ -1,6 +1,6 @@
 ((daselt-special-read-answer-bindlist
-  . (car (daselt-dirs-act-on-sexps-in-file
-          (concat daselt-dirs-pkg-configs-directory
+  . (car (daselt-base-act-on-sexps-in-file
+          (concat daselt-mode-pkg-configs-directory
                   "emacs/special-answers.dbl")
           (lambda ()
             (let ((blist (daselt-base-read-region)))
