@@ -1,4 +1,4 @@
-;;; daselt-emms.del ---  Evaluated code for Daselt's Emms Module      -*- lexical-binding: t; -*-
+;;; daselt-emms.el ---  Evaluated code for Daselt's Emms Module      -*- lexical-binding: t; -*-
 
 ;; Copyright (C) 2024, 2025  Alexander Prähauser
 
@@ -32,4 +32,4 @@
 (defvar-keymap daselt-emms-playlist-mode-limit-map)
 ;;;; Provide
 (provide 'daselt-emms)
-;;;  daselt-emms.del ends here
+;;;  daselt-emms.el ends here

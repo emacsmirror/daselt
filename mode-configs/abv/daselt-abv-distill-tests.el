@@ -177,7 +177,7 @@ table over that layout."
          (layout (make-instance
                   'daselt-abv-layout
                   :root-placevals
-                  (oref daselt-abv--default-layout root-placevals)
+                  (oref (oref daselt-abv--default-layout placevals) root-placevals)
                   :typing-graphs (list (cons "embtest" graph))))
          (table (make-instance 'abv-language-table
                                :name "embtest-table"
@@ -293,7 +293,7 @@ of its own letters wins (\"for\" ahead of \"fom\")."
                (daselt-abv-distill-tests--emb-table
                 '((1 0 -1) (1 1 2)) "form")))   ; o m
     ;; Everything 2 chars long is taken.
-    (let* ((rps (oref layout root-placevals))
+    (let* ((rps (oref (oref layout placevals) root-placevals))
            (taken (make-hash-table :test 'equal)))
       (dolist (a rps)
         (dolist (b rps)
@@ -433,6 +433,96 @@ word."
                  glued '((("su[bcfgprs]") . prefix) (("sheaf") . root)
                          (" " . formal) (("case") . root))))))
 
+
+(ert-deftest daselt-abv-unique-typing-variant-tier-beats-deep ()
+  "When all plain letter subsequences of a word are taken, LAYER
+VARIANTS of its own letters win before deep truncations: her with
+he/hr/er taken types as a letter variant (hE-class), not as the
+deep spelling."
+  (pcase-let ((`(,table ,layout)
+               (daselt-abv-distill-tests--emb-table
+                '((1 0 -1) (1 1 2)) "her")))
+    (oset (oref layout placevals) single-symbol-placevals
+          (oref (oref daselt-abv--default-layout placevals) single-symbol-placevals))
+    (let ((taken (make-hash-table :test 'equal)))
+      (dolist (s '("he" "hr" "er")) (puthash s t taken))
+      (let ((res (abv-typed-layout--unique-typing
+                  layout table '(("her" . root))
+                  :taken-strings taken :min-length 2)))
+        (should (and res (= 2 (length res))))
+        (should (member res (abv-typed-layout--mnemonic-variant-strings
+                             layout "her" 2)))))))
+
+(ert-deftest daselt-abv-fill-single-symbol-keys-family-first ()
+  "Free one-symbol keys go to short words in frequency order,
+letter-family keys (the plain letter or a layer variant) before
+arbitrary free symbols."
+  (pcase-let ((`(,table ,layout)
+               (daselt-abv-distill-tests--emb-table
+                '((1 0 -1) (1 1 2)) "her")))
+    (oset (oref layout placevals) single-symbol-placevals
+          (oref (oref daselt-abv--default-layout placevals) single-symbol-placevals))
+    (let* ((graph (cdr (car (oref layout typing-graphs))))
+           (mseq (oref graph morph-sequence-table))
+           (oa (oref table obarray))
+           (lang (oref table language)))
+      ;; Ensure the language caches exist, then make the abstraction
+      ;; of (("her" . root)) be itself.
+      (abv-language-sequence-abstraction '(("her" . root)) lang :silent t)
+      (puthash '(("her" . root)) '(("her" . root))
+               (oref (oref lang caches) abstract-sequence-cache))
+      ;; "her" sits on a 2-symbol key; its plain letter h is taken
+      ;; by a fake entry, so the family fill must pick h's layer
+      ;; variant H rather than an arbitrary free symbol.
+      (puthash '(("her" . root)) "Eρ" mseq)
+      (puthash '(("fake" . root)) "h" mseq)
+      (let ((sym (intern "Eρ" oa)))
+        (set sym "her")
+        (put sym :morph-sequence '(("her" . root))))
+      (let ((assigned (abv-language-table-fill-single-symbol-keys
+                       table layout :ignore-own-obarray t)))
+        (should (= 1 assigned))
+        (should (equal "H" (gethash '(("her" . root)) mseq)))))))
+
+(ert-deftest daselt-abv-fill-single-symbol-keys-arbitrary-fallback ()
+  "When no family key is free, an arbitrary free single-symbol key
+serves the remainder."
+  (pcase-let ((`(,table ,layout)
+               (daselt-abv-distill-tests--emb-table
+                '((1 0 -1) (1 1 2)) "her")))
+    (oset (oref layout placevals) single-symbol-placevals
+          (oref (oref daselt-abv--default-layout placevals) single-symbol-placevals))
+    (let* ((graph (cdr (car (oref layout typing-graphs))))
+           (mseq (oref graph morph-sequence-table))
+           (oa (oref table obarray))
+           (lang (oref table language))
+           (family (append
+                    (abv-typed-layout--mnemonic-strings
+                     layout "her" 1)
+                    (abv-typed-layout--mnemonic-variant-strings
+                     layout "her" 1)))
+           (free (cl-find-if
+                  (lambda (s) (not (member s family)))
+                  (abv-typed-layout--single-symbol-strings layout))))
+      (abv-language-sequence-abstraction '(("her" . root)) lang :silent t)
+      (puthash '(("her" . root)) '(("her" . root))
+               (oref (oref lang caches) abstract-sequence-cache))
+      ;; "her" on a 2-symbol key; the whole h family is taken by
+      ;; fake entries, so the expected assignment is FREE, the
+      ;; first non-family single symbol.
+      (puthash '(("her" . root)) "Eρ" mseq)
+      (let ((n 0))
+        (dolist (s family)
+          (setq n (1+ n))
+          (puthash `((,(concat "fake" (number-to-string n)) . root))
+                   s mseq)))
+      (let ((sym (intern "Eρ" oa)))
+        (set sym "her")
+        (put sym :morph-sequence '(("her" . root))))
+      (let ((assigned (abv-language-table-fill-single-symbol-keys
+                       table layout :ignore-own-obarray t)))
+        (should (= 1 assigned))
+        (should (equal free (gethash '(("her" . root)) mseq)))))))
 
 (provide 'daselt-abv-distill-tests)
 ;;; daselt-abv-distill-tests.el ends here

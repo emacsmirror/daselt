@@ -18,13 +18,10 @@
 (require 'abv-name-table)
 
 (defun abv-name-table--taken-keys (name-table)
-  "Return the list of interned key strings in NAME-TABLE's obarray."
-  (let ((oa (and (slot-boundp name-table 'obarray)
-                 (slot-value name-table 'obarray)))
-        (keys nil))
-    (when (obarrayp oa)
-      (mapatoms (lambda (sym) (push (symbol-name sym) keys)) oa))
-    keys))
+  "Return the taken key strings of NAME-TABLE and its ancestors.
+Delegates to `abv-name-table-taken-keys' so generated keys avoid
+ancestor tables' keys too."
+  (abv-name-table-taken-keys name-table))
 
 ;; Old abv--add-name method superseded by the refactored version below.
 (cl-defmethod abv--add-name--old (name (name-table abv-name-table)
@@ -35,7 +32,7 @@ Generate a coordinate-related key string for NAME that is not yet taken in
 NAME-TABLE. Use the layout's `standard-placevals' to enumerate available
 single-character keys; when all are taken, try two-character combinations. Add
 NAME to NAME-TABLE with the generated key and return the key."
-  (let* ((placevals (oref layout standard-placevals))
+  (let* ((placevals (oref (oref layout placevals) standard-placevals))
          (chars (cl-delete-duplicates
                  (delq nil
                        (mapcar (lambda (pv)
@@ -68,7 +65,7 @@ NAME to NAME-TABLE with the generated key and return the key."
 
 Search single-character keys from `standard-placevals' first, then two-character
 combinations. Return the key string, or signal `user-error' when none is free."
-  (let* ((placevals (oref layout standard-placevals))
+  (let* ((placevals (oref (oref layout placevals) standard-placevals))
          (chars (cl-delete-duplicates
                  (delq nil
                        (mapcar (lambda (pv)

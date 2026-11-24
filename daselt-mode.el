@@ -692,12 +692,13 @@ resetting the keyboard layout as well."
         (let ((config (condition-case nil
                           (daselt-configuration-load)
                         (error nil))))
-          (when (and config (not (oref config layout-data)))
-            ;; Older configuration files lack the layout data needed
-            ;; to translate coordinates on the fast path.  The full
+          (when (and config
+                     (not (daselt-configuration-layout-current-p config)))
+            ;; The layout data is missing (older configuration files)
+            ;; or was captured from a different dxkb file.  The full
             ;; generation must run first so there are layouts to
             ;; capture; the import then rebuilds the object.
-            (message "Daselt: configuration has no layout data; rebuilding")
+            (message "Daselt: layout data missing or dxkb file changed; rebuilding")
             (daselt-mode--full-generation)
             (setq config (daselt-configuration-import
                           daselt-mode-pkg-configs-directory)))

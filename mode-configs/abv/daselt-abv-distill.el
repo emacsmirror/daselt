@@ -480,7 +480,7 @@ first original sequence is returned, looked up via
 parent. RSEQS nil (distill the whole table) is passed on unchanged, since
 whole-table runs rely on parent words having been removed from the table
 beforehand."
-  (let ((parent (oref table parent-language-table)))
+  (let ((parent (abv-sublingual-table--parent table)))
     (if (or (null rseqs) (not (abv-language-table-p parent)))
         (apply #'cl-call-next-method table layout args)
       (let* ((split (abv-sublingual-table--filter-parent-rseqs rseqs parent))

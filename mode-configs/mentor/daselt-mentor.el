@@ -1,4 +1,4 @@
-;;; daselt-mentor.del ---  Evaluated code for Daselt's Mentor Module      -*- lexical-binding: t; -*-
+;;; daselt-mentor.el ---  Evaluated code for Daselt's Mentor Module      -*- lexical-binding: t; -*-
 
 ;; Copyright (C) 2024, 2025  Alexander Prähauser
 
@@ -31,4 +31,4 @@
 
 ;;;; Provide
 (provide 'daselt-mentor)
-;;;  daselt-mentor.del ends here
+;;;  daselt-mentor.el ends here

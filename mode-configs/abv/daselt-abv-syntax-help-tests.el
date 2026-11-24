@@ -162,6 +162,18 @@ Skip when the Daselt keyboard environment is unavailable."
                        (abv-layout-conversion-method-from-string
                         layout (car entry) nil 'verb)))))))
 
+(ert-deftest daselt-abv-syntax-help-conversion-adjective-adverb-entries ()
+  "Adjective conversion entries still list the adverb target.
+The adjective->adverb entry of `daselt-abv--conversion-method-table'
+carries the `language' sentinel (no explicit affix: the language's
+rules apply), but its keys must remain enumerated for the help
+grid."
+  (daselt-abv-syntax-help--with-layout layout
+    (let ((entries (abv-layout-conversion-trigger-entries layout 'adjective)))
+      (should (< 0 (length entries)))
+      (should (cl-some (lambda (entry) (eq 'adverb (cadr entry)))
+                       entries)))))
+
 (ert-deftest daselt-abv-syntax-help-conversion-all-from-types ()
   "With no FROM-TYPE, entries cover every source type."
   (daselt-abv-syntax-help--with-layout layout

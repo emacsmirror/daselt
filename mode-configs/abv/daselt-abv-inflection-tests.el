@@ -145,6 +145,88 @@
     (should (eq 'passive (plist-get info :voice)))))
 
 
+(ert-deftest daselt-abv-degree-info ()
+  "`degree-info' decodes degree, negate and particle."
+  (should (equal '(:degree positive :negate nil :particle nil)
+                 (daselt-abv--degree-info '(1 -1 0))))
+  (should (equal '(:degree comparative :negate nil :particle t)
+                 (daselt-abv--degree-info '(2 0 0))))
+  (should (equal '(:degree comparative :negate t :particle nil)
+                 (daselt-abv--degree-info '(5 0 0))))
+  (should (equal '(:degree superlative :negate t :particle t)
+                 (daselt-abv--degree-info '(6 1 0)))))
+
+(ert-deftest daselt-abv-noun-info ()
+  "`noun-info' decodes number, case, definiteness and particle."
+  (should (equal '(:number singular :case common :definiteness nil
+                           :particle nil)
+                 (daselt-abv--noun-info '(1 0 0))))
+  (should (equal '(:number plural :case genitive :definiteness nil
+                           :particle nil)
+                 (daselt-abv--noun-info '(2 -1 0))))
+  (should (equal '(:number singular :case common :definiteness definite
+                           :particle t)
+                 (daselt-abv--noun-info '(5 1 0))))
+  (should (equal '(:number plural :case common :definiteness indefinite
+                           :particle nil)
+                 (daselt-abv--noun-info '(3 0 0)))))
+
+(ert-deftest daselt-abv-verb-subject-and-particle ()
+  "Verb layers decode subject, negation with subject, and particle."
+  (let ((plain (daselt-abv--verb-first-char-info '(1 0 0)))
+        (subject (daselt-abv--verb-first-char-info '(4 0 0)))
+        (both (daselt-abv--verb-first-char-info '(7 0 0))))
+    (should-not (plist-get plain :subject))
+    (should (plist-get subject :subject))
+    (should-not (plist-get subject :negate))
+    (should (eq 'singular (plist-get subject :number)))
+    (should (plist-get both :subject))
+    (should (plist-get both :negate))
+    (should (eq 'plural (plist-get both :number))))
+  (let ((info (daselt-abv--verb-second-char-info '(6 0 3))))
+    (should (eq 'passive (plist-get info :voice)))
+    (should (plist-get info :particle)))
+  (should-not (plist-get (daselt-abv--verb-second-char-info '(2 0 3))
+                         :particle)))
+
+(ert-deftest daselt-abv-position-affix-layer-pair ()
+  "A layer pair's own conversion entry wins over the all-pairs entry."
+  (should (= 5 (daselt-abv--pair-lower-layer 6)))
+  (should (= 4 (daselt-abv--pair-lower-layer 3)))
+  ;; Verb -> verb: pair (5,6) has its own prefixes.
+  (should (equal "dis-" (daselt-abv--position-affix-from-coord
+                         'verb '(5 -1 -2))))
+  (should (equal "co-" (daselt-abv--position-affix-from-coord
+                        'verb '(6 0 -2))))
+  ;; The other pairs keep the all-pairs entries.
+  (should (equal "re-" (daselt-abv--position-affix-from-coord
+                        'verb '(4 -1 -2))))
+  (should (equal "mis-" (daselt-abv--position-affix-from-coord
+                         'verb '(3 0 -2))))
+  (should (equal "over-" (daselt-abv--position-affix-from-coord
+                          'verb '(2 -1 -2))))
+  ;; Pair (8,7) puts up-/down- on the top and bottom rows of the
+  ;; lower layer (layer 7 has no keys there).
+  (should (equal "up-" (daselt-abv--position-affix-from-coord
+                        'verb '(8 -1 -2))))
+  (should (equal "down-" (daselt-abv--position-affix-from-coord
+                          'verb '(8 1 -2))))
+  (should (equal "up-" (daselt-abv--position-affix-from-coord
+                        'noun '(8 -1 2))))
+  (should (equal "down-" (daselt-abv--position-affix-from-coord
+                          'noun '(8 1 2))))
+  (should (equal "un-" (daselt-abv--position-affix-from-coord
+                        'verb '(8 0 -2))))
+  ;; Type pairs without pair entries are unchanged on pair (5,6).
+  (should (equal "-ize" (daselt-abv--position-affix-from-coord
+                         'noun '(5 -1 -2))))
+  ;; Adjective -> adjective has no row-1 entry on pair (5,6): the
+  ;; all-pairs entry still applies there.
+  (should (equal "un-" (daselt-abv--position-affix-from-coord
+                        'adjective '(5 -1 -1))))
+  (should (equal "over-" (daselt-abv--position-affix-from-coord
+                          'adjective '(5 1 -1)))))
+
 ;;;; abv-layout-inflection-info specializations
 
 (ert-deftest daselt-abv-inflection-info-noun-empty-data ()
@@ -217,8 +299,9 @@ consed pair.  It now compares with `equal', so decoding works."
 With CONVERSION-DEFAULT non-nil it is returned verbatim, even a
 full word; without one nil is returned, so the expansion consults
 the language's regex-matched conversion suffix
-\(`abv-language-conversion-suffix-match') before the key's
-position affix \(`daselt-abv--position-affix-from-coord')."
+\(`abv-language-conversion-suffix-match') and the language's own
+conversion before resorting to the key's position affix
+\(`daselt-abv--position-affix-from-coord')."
   ;; No stored default: first-layer keys decode no affix.
   (should (null (daselt-abv--conversion-method-from-coord 'verb '(1 0 2))))
   (should (null (daselt-abv--conversion-method-from-coord 'noun '(1 0 -2))))
@@ -253,11 +336,16 @@ conversion-default semantics; it is the last-resort fallback."
   (should (null (daselt-abv--position-affix-from-coord 'gerund '(1 0 2)))))
 
 (ert-deftest daselt-abv-effective-conversion-method-chain ()
-  "First-layer triggers resolve default > regex match > position affix.
+  "First-layer triggers resolve default > regex match > language.
 The first-layer adjective key \"o\" (row 0, col -1) yields the
 word's stored conversion-default when set, else the English
-regex-matched suffix (doctor -> -al), else its position affix
-\"-ic\"; higher-layer keys keep their explicit affix."
+regex-matched suffix (doctor -> -al); without either, nil is
+returned so the expansion defers to the language's own
+conversion (`abv-syntax-convert-word': dictionary-validated smart
+conversion, regex fallback), never to the key's position affix —
+a positional guess like -ion must not preempt a validated form
+(refine -> refinement, not refinion).  Higher-layer keys keep
+their explicit affix."
   (require 'abv-english)
   (skip-unless (and (boundp 'daselt-abv--default-layout)
                     daselt-abv--default-layout))
@@ -275,11 +363,23 @@ regex-matched suffix (doctor -> -al), else its position affix
     (should (equal "-ary"
                    (abv-syntax--effective-conversion-method
                     syntax "postdoctor" 'adjective layout "o" language)))
-    ;; No regex match and no default: the position affix applies.
+    ;; No regex match and no default: nil — the language's own
+    ;; conversion answers, so the key's position affix (-ion)
+    ;; must not be returned.
     (abv-syntax-put-word syntax "adopt" 'verb)
-    (should (equal "-ion"
-                   (abv-syntax--effective-conversion-method
-                    syntax "adopt" 'noun layout "t" language)))
+    (should (null (abv-syntax--effective-conversion-method
+                   syntax "adopt" 'noun layout "t" language)))
+    ;; First-layer nominalization defers to the language's answer:
+    ;; refine -> refinement (with a usable dictionary via the
+    ;; validated smart conversion, without one via the empty-regex
+    ;; -ment fallback) — never the mechanical refinion the row-0
+    ;; position affix -ion would produce.
+    (abv-syntax-put-word syntax "refine" 'verb)
+    (should (null (abv-syntax--effective-conversion-method
+                   syntax "refine" 'noun layout "t" language)))
+    (should (equal "refinement"
+                   (abv-syntax-convert-word
+                    syntax "refine" 'noun language)))
     ;; Higher-layer keys keep their explicit affix regardless.
     (should (equal "-less"
                    (abv-syntax--effective-conversion-method
@@ -307,6 +407,84 @@ row 0 -> \"-less\" for noun->adjective."
   (let ((layout daselt-abv--default-layout))
     (should (null (abv-layout-conversion-method-from-string
                    layout "" nil 'verb)))))
+
+(ert-deftest daselt-abv-conversion-method-adjective-adverb-defers-to-language ()
+  "Adjective->adverb keys decode no affix on any layer.
+English adverbialization (-ly with its -y/-ally orthographic
+variants and per-word conversion-defaults like good -> well) is
+entirely handled by the language layer, so no key position may
+override it with an explicit affix (regression: the row-0 keys
+decoded \"-wise\", turning quick into quickwise)."
+  ;; No position affix on any layer, including the first.
+  (should (null (daselt-abv--position-affix-from-coord
+                 'adjective '(1 -1 1))))
+  (should (null (daselt-abv--position-affix-from-coord
+                 'adjective '(1 0 1))))
+  (should (null (daselt-abv--position-affix-from-coord
+                 'adjective '(4 0 1))))
+  ;; Higher layers decode no conversion method either.
+  (should (null (daselt-abv--conversion-method-from-coord
+                 'adjective '(4 0 1))))
+  ;; First-layer keys still return a stored conversion-default.
+  (should (equal "well"
+                 (daselt-abv--conversion-method-from-coord
+                  'adjective '(1 0 1) "well")))
+  ;; Noun->adverb keys keep their explicit affixes.
+  (should (equal "-ly"
+                 (daselt-abv--position-affix-from-coord
+                  'noun '(1 -1 1))))
+  (should (equal "-wise"
+                 (daselt-abv--position-affix-from-coord
+                  'noun '(1 0 1)))))
+
+(ert-deftest daselt-abv-adjective-adverb-expansion ()
+  "Every adverb-column trigger converts adjectives correctly.
+The expansion flow (stored default > language regex match >
+language conversion, with the key's position affix only as the
+last resort, as in `abv-syntax--effective-conversion-method' and
+the distill expansion) must yield the dictionary adverb for every
+key of the adverb column, on every layer."
+  (require 'abv-english)
+  (skip-unless (and (boundp 'daselt-abv--default-layout)
+                    daselt-abv--default-layout))
+  (let* ((layout daselt-abv--default-layout)
+         (syntax (make-instance 'abv-syntax))
+         (language abv-english-default)
+         (pairs '(("quick" . "quickly")
+                  ("happy" . "happily")
+                  ("simple" . "simply")
+                  ("tragic" . "tragically")
+                  ("public" . "publicly")))
+         triggers)
+    ;; Collect every printable char whose column decodes to 'adverb.
+    (dotimes (i 127)
+      (let ((coord (daselt-abv--char-coord layout i)))
+        (when (and coord (= 1 (daselt-abv--coord-col coord)))
+          (push (string i) triggers))))
+    (should triggers)
+    (dolist (pair pairs)
+      (abv-syntax-put-word syntax (car pair) 'adjective)
+      (dolist (trigger triggers)
+        (let* ((method (abv-syntax--effective-conversion-method
+                        syntax (car pair) 'adverb layout trigger language))
+               (converted (if method
+                              (abv-syntax-convert-word-with-method
+                               syntax (car pair) 'adverb language method)
+                            (abv-syntax-convert-word
+                             syntax (car pair) 'adverb language))))
+          (should (equal (cdr pair) converted)))))
+    ;; A stored conversion-default wins from every adverb key for a
+    ;; word without a language regex match (quick); public's ^public$
+    ;; regex match outranks a stored default on higher-layer keys by
+    ;; the documented `abv-syntax--effective-conversion-method' order.
+    (abv-syntax-put-word syntax "quick" 'adjective)
+    (abv-syntax-add-conversion-default syntax "quick" 'adverb "well")
+    (dolist (trigger triggers)
+      (should (equal "well"
+                     (abv-syntax-convert-word-with-method
+                      syntax "quick" 'adverb language
+                      (abv-syntax--effective-conversion-method
+                       syntax "quick" 'adverb layout trigger language)))))))
 
 
 (provide 'daselt-abv-inflection-tests)

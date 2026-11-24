@@ -184,11 +184,21 @@ typings avoid coordinates already used by the parent graph."
                                             (not (abv-language-abstraction
                                                   morph language)))))
                                  morphs)))
-                       (taken (delq nil
-                                   (mapcar (lambda (g)
-                                             (and (slot-boundp g table-symbol)
-                                                  (slot-value g table-symbol)))
-                                           parent-graphs))))
+                       (taken (or (delq nil
+                                         (mapcar (lambda (g)
+                                                   (and (slot-boundp g table-symbol)
+                                                        (slot-value g table-symbol)))
+                                                 parent-graphs))
+                                   ;; Languages without parents have no
+                                   ;; taken tables: the empty list is a
+                                   ;; valid value there, but a nil
+                                   ;; binding would make `and-let*'
+                                   ;; abort and silently skip the whole
+                                   ;; affix assignment (base languages
+                                   ;; then die with "No typing could be
+                                   ;; assigned").  The nil element is
+                                   ;; dropped by the consumer's delq.
+                                   '(nil))))
               (push (cons type
                           (abv-set-typings
                            placevals

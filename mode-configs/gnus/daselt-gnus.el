@@ -1,4 +1,4 @@
-;;; daselt-gnus.del -- daselt-commands for gnus  -*- lexical-binding: t; -*-
+;;; daselt-gnus.el -- daselt-commands for gnus  -*- lexical-binding: t; -*-
 
 ;; Copyright (C) 2024, 2025  Alexander Prähauser
 
@@ -33,4 +33,4 @@
   (gnus-group-select-group t))
 
 (provide 'daselt-gnus)
-;;; daselt-gnus.del ends here
+;;; daselt-gnus.el ends here

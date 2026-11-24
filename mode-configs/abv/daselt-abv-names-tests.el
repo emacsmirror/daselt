@@ -75,7 +75,7 @@
                                 (and (stringp (cdr pv))
                                      (not (string-empty-p (cdr pv)))
                                      (cdr pv)))
-                              (cl-subseq (oref layout standard-placevals) 0 5)))))
+                              (cl-subseq (oref (oref layout placevals) standard-placevals) 0 5)))))
     (dolist (c chars)
       (abv-add-with tbl c "occupied"))
     (let ((key (daselt-abv--generate-free-key layout tbl)))

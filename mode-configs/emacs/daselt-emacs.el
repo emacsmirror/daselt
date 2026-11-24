@@ -1,4 +1,4 @@
-;;; daselt-emacs.del -- daselt-commands for core Emacs  -*- lexical-binding: t; -*-
+;;; daselt-emacs.el -- daselt-commands for core Emacs  -*- lexical-binding: t; -*-
 
 ;; Copyright (C) 2024, 2025  Alexander Prähauser
 
@@ -42,4 +42,4 @@ an independent info buffer."
   (switch-to-buffer (clone-buffer)))
 
 (provide 'daselt-emacs)
-;;; daselt-emacs.del ends here
+;;; daselt-emacs.el ends here

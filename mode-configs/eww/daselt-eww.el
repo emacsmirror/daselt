@@ -1,4 +1,4 @@
-;;; daselt-eww.del -- daselt commands for eww  -*- lexical-binding: t; -*-
+;;; daselt-eww.el -- daselt commands for eww  -*- lexical-binding: t; -*-
 
 ;; Copyright (C) 2024, 2025  Alexander Prähauser
 
@@ -55,4 +55,4 @@
     (call-interactively #'eww-search-words)))
 
 (provide 'daselt-eww)
-;;; daselt-eww.del ends here
+;;; daselt-eww.el ends here

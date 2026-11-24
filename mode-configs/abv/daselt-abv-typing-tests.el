@@ -389,6 +389,38 @@ would leave the morph untypeable."
                         '("plor" . root) layout lang))))
       (fset 'abv-language-abstraction orig-fn))))
 
+(ert-deftest daselt-abv-set-morph-typings-affix-without-parent-language ()
+  "Affix typings work for languages without parent languages.
+Regression: the `taken' binding of the affix `and-let*' computed
+the parent graphs' tables, which is nil for a base language; the
+nil binding made `and-let*' abort, so prefix/suffix/infix morphs
+of base languages were silently never typed (\"No typing could be
+assigned\" when adding words like \"unrest\")."
+  (let* ((lang (make-instance 'abv-language
+                               :name "afftest"
+                               :script (make-instance 'abv-script)
+                               :morphs (make-instance 'abv-morph-data)))
+         (layout daselt-abv--default-layout)
+         (graph (make-instance 'abv-typing-graph :abv-language lang))
+         (orig-fn (symbol-function 'abv-language-abstraction)))
+    (object-add-to-list layout 'typing-graphs
+                         (cons "afftest" graph))
+    (unwind-protect
+        (progn
+          (fset 'abv-language-abstraction
+                (lambda (morph _language)
+                  (pcase (car morph)
+                    ("un" "un")
+                    (_ nil))))
+          (daselt-abv-set-morph-typings
+           layout '(("other" . 1)) lang
+           (list '("un" . prefix)) nil t)
+          (should (gethash "un" (oref graph prefix-table)))
+          (should-not (string-empty-p
+                       (abv-typed-layout-morph-typing-string
+                        '("un" . prefix) layout lang))))
+      (fset 'abv-language-abstraction orig-fn))))
+
 ;;;; Cue promotion includes two-letter words
 
 ;;;; Deep reuse before embellishment

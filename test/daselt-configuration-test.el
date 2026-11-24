@@ -30,6 +30,9 @@
 (require 'daselt)
 (require 'daselt-configuration)
 
+(defvar daselt-config-test--layout)
+(defvar daselt-xkb-layouts)
+
 (defun daselt-config-test--make-tree (files)
   "Create a temporary pkg-configs directory holding FILES.
 FILES is a list of (REL-PATH . CONTENTS).  Return the directory."
@@ -231,6 +234,214 @@ over the same object must not reset it."
   (setq daselt-emacs-dir (file-name-directory
                           (locate-library "daselt.el"))))
 
+;;;; Single-file import
+
+(ert-deftest daselt-config-import-file-replaces-entries ()
+  "Importing one file replaces its stale entries, keeps the others."
+  (let* ((dir (daselt-config-test--make-tree
+               '(("somepkg/somepkg.dbl" . "((0 1 1) . #'forward-char)\n")
+                 ("somepkg/somepkg.dcl" . "(some-var . 42)\n"))))
+         (daselt-emacs-dir dir)
+         (daselt-configuration-file
+          (expand-file-name "daselt-config-test.el" dir))
+         (config (daselt-configuration)))
+    (daselt-configuration--import-directory config dir)
+    ;; Edit the dbl file and re-import only it.
+    (with-temp-file (expand-file-name "somepkg/somepkg.dbl" dir)
+      (insert "((1 0 0) . #'backward-char)\n"))
+    (daselt-configuration-import-file
+     (expand-file-name "somepkg/somepkg.dbl" dir) config)
+    (let ((pkg (daselt-configuration-find-package config 'somepkg)))
+      (should (= (length (oref pkg bindlists)) 1))
+      (should (equal (oref (car (oref pkg bindlists)) form)
+                     '((1 0 0) . #'backward-char)))
+      (should (equal (oref (car (oref pkg bindlists)) source-file)
+                     "somepkg/somepkg.dbl"))
+      (should (= (length (oref pkg constantlists)) 1)))
+    ;; The saved object carries the new entry.
+    (let ((loaded (daselt-configuration-load)))
+      (should (equal (oref (car (oref (daselt-configuration-find-package
+                                       loaded 'somepkg)
+                                      bindlists))
+                           form)
+                     '((1 0 0) . #'backward-char)))))
+  (setq daselt-emacs-dir (file-name-directory
+                          (locate-library "daselt.el"))))
+
+(ert-deftest daselt-config-import-file-creates-package ()
+  "Importing a file of an unknown package creates it enabled."
+  (let* ((dir (daselt-config-test--make-tree
+               '(("newpkg/newpkg.dbl" . "((0 1 1) . #'forward-char)\n"))))
+         (daselt-emacs-dir dir)
+         (daselt-configuration-file
+          (expand-file-name "daselt-config-test.el" dir))
+         (config (daselt-configuration)))
+    (daselt-configuration-import-file
+     (expand-file-name "newpkg/newpkg.dbl" dir) config)
+    (let ((pkg (daselt-configuration-find-package config 'newpkg)))
+      (should pkg)
+      (should (oref pkg enabled))
+      (should (= (length (oref pkg bindlists)) 1))))
+  (setq daselt-emacs-dir (file-name-directory
+                          (locate-library "daselt.el"))))
+
+(ert-deftest daselt-config-import-file-keeps-toggled-enabled ()
+  "Importing a file into a disabled package keeps it disabled."
+  (let* ((dir (daselt-config-test--make-tree
+               '(("somepkg/somepkg.dbl" . "((0 1 1) . #'forward-char)\n"))))
+         (daselt-emacs-dir dir)
+         (daselt-configuration-file
+          (expand-file-name "daselt-config-test.el" dir))
+         (config (daselt-configuration)))
+    (daselt-configuration--import-directory config dir)
+    (setf (slot-value (daselt-configuration-find-package config 'somepkg)
+                      'enabled)
+          nil)
+    (daselt-configuration-import-file
+     (expand-file-name "somepkg/somepkg.dbl" dir) config)
+    (should-not (oref (daselt-configuration-find-package config 'somepkg)
+                      enabled)))
+  (setq daselt-emacs-dir (file-name-directory
+                          (locate-library "daselt.el"))))
+
+(ert-deftest daselt-config-import-file-applies-when-asked ()
+  "APPLY non-nil applies the package; the default leaves it unapplied."
+  (let* ((dir (daselt-config-test--make-tree
+               '(("somepkg/somepkg.dbl" . "((0 1 1) . #'forward-char)\n"))))
+         (daselt-emacs-dir dir)
+         (daselt-configuration-file
+          (expand-file-name "daselt-config-test.el" dir))
+         (config (daselt-configuration))
+         (applied nil))
+    (cl-letf (((symbol-function 'daselt-configuration-apply-package)
+               (lambda (pkg) (push (oref pkg name) applied))))
+      (daselt-configuration-import-file
+       (expand-file-name "somepkg/somepkg.dbl" dir) config)
+      (should-not applied)
+      (daselt-configuration-import-file
+       (expand-file-name "somepkg/somepkg.dbl" dir) config t)
+      (should (equal applied '(somepkg))))
+    (setq daselt-emacs-dir (file-name-directory
+                            (locate-library "daselt.el")))))
+
+(ert-deftest daselt-config-import-file-ignores-visiting-buffer ()
+  "Import reads the file from disk, not a stale visiting buffer.
+`find-file-noselect' used to return a buffer visiting the file
+without reverting, so unsaved or stale buffers shadowed the
+on-disk content and imports silently read old forms."
+  (let* ((dir (daselt-config-test--make-tree
+               '(("somepkg/somepkg.dbl" . "((0 1 1) . #'forward-char)\n"))))
+         (file (expand-file-name "somepkg/somepkg.dbl" dir))
+         (daselt-emacs-dir dir)
+         (daselt-configuration-file
+          (expand-file-name "daselt-config-test.el" dir))
+         (config (daselt-configuration)))
+    ;; New content on disk.
+    (with-temp-file file
+      (insert "((1 0 0) . #'backward-char)\n"))
+    ;; A buffer visiting FILE with stale, unsaved content.
+    (let ((buf (find-file-noselect file)))
+      (unwind-protect
+          (progn
+            (with-current-buffer buf
+              (erase-buffer)
+              (insert "((0 1 1) . #'forward-char)\n"))
+            (daselt-configuration-import-file file config)
+            (let ((pkg (daselt-configuration-find-package config 'somepkg)))
+              (should (equal (oref (car (oref pkg bindlists)) form)
+                             '((1 0 0) . #'backward-char)))))
+        (with-current-buffer buf (set-buffer-modified-p nil))
+        (kill-buffer buf))))
+  (setq daselt-emacs-dir (file-name-directory
+                          (locate-library "daselt.el"))))
+
+(ert-deftest daselt-config-import-file-rejects-directories ()
+  "Importing a directory or stray extension is refused.
+Completion frameworks like Icicles return directories on RET,
+which used to import nothing and save a junk package named after
+the parent directory."
+  (let* ((dir (daselt-config-test--make-tree
+               '(("somepkg/somepkg.dbl" . "((0 1 1) . #'forward-char)\n"))))
+         (daselt-emacs-dir dir)
+         (daselt-configuration-file
+          (expand-file-name "daselt-config-test.el" dir))
+         (config (daselt-configuration)))
+    (should-error (daselt-configuration-import-file
+                   (expand-file-name "somepkg" dir) config)
+                  :type 'user-error)
+    (should-error (daselt-configuration-import-file
+                   (expand-file-name "somepkg/somepkg.dblc" dir) config)
+                  :type 'user-error)
+    ;; Refusal happens before any mutation.
+    (should-not (daselt-configuration-find-package config 'mode-configs))
+    (should-not (daselt-configuration-find-package config 'somepkg)))
+  (setq daselt-emacs-dir (file-name-directory
+                          (locate-library "daselt.el"))))
+
+(ert-deftest daselt-config-import-default ()
+  "The import default is the buffer's file when it is an entry file."
+  (let* ((dir (make-temp-file "daselt-impdef" :dir))
+         (file (expand-file-name "somepkg/somepkg.dbl" dir))
+         ;; No entry files in the fallback tree.
+         (daselt-emacs-dir dir))
+    (make-directory (file-name-directory file) t)
+    (with-temp-file file (insert "((0 1 1) . #'forward-char)\n"))
+    (let ((buf (find-file-noselect file)))
+      (unwind-protect
+          (progn
+            (with-current-buffer buf
+              (should (equal (daselt-configuration--import-default)
+                             file)))
+            ;; A buffer whose file is not an entry file has no
+            ;; default (and no fallback entry files exist here).
+            (with-temp-buffer
+              (setq buffer-file-name (expand-file-name "other.txt" dir))
+              (should-not (daselt-configuration--import-default)))
+            ;; Neither has a buffer without a file.
+            (with-temp-buffer
+              (should-not (daselt-configuration--import-default))))
+        (kill-buffer buf)))
+    ;; Without a buffer file, the most recently modified entry file
+    ;; of `mode-configs/' is the default.
+    (make-directory (expand-file-name "mode-configs/later" dir) t)
+    (with-temp-file (expand-file-name "mode-configs/later/later.dbl" dir)
+      (insert "((0 1 1) . #'forward-char)\n"))
+    (with-temp-buffer
+      (should (equal (daselt-configuration--import-default)
+                     (expand-file-name "mode-configs/later/later.dbl"
+                                       dir))))
+    (delete-directory dir t)))
+
+(ert-deftest daselt-config-resolve-import-choice ()
+  "Directory results resolve to the default; bad files do not."
+  (let* ((dir (make-temp-file "daselt-resolve" :dir))
+         (dbl (expand-file-name "somepkg/somepkg.dbl" dir))
+         (other (expand-file-name "other/other.dbl" dir))
+         (txt (expand-file-name "note.txt" dir)))
+    (make-directory (file-name-directory dbl) t)
+    (make-directory (file-name-directory other) t)
+    (with-temp-file dbl)
+    (with-temp-file txt)
+    ;; An importable pick passes through.
+    (should (equal (daselt-configuration--resolve-import-choice
+                    dbl dbl dir)
+                   dbl))
+    ;; Directory results (plain RET, erased minibuffer, Icicles
+    ;; RET on a directory) resolve to the default.
+    (should (equal (daselt-configuration--resolve-import-choice
+                    dir dbl dir)
+                   dbl))
+    ;; But not without a default.
+    (should-not (daselt-configuration--resolve-import-choice
+                 dir nil dir))
+    ;; A non-importable file never resolves.
+    (should-not (daselt-configuration--resolve-import-choice
+                 txt dbl dir))
+    ;; Neither does a nonexistent file.
+    (should-not (daselt-configuration--resolve-import-choice
+                 (expand-file-name "nope.dbl" dir) dbl dir))
+    (delete-directory dir t)))
+
 ;;;; Compiled code
 
 (ert-deftest daselt-config-import-compiled-code-byte ()
@@ -324,13 +535,86 @@ The recursive edit is mocked to change a value in the buffer."
 (ert-deftest daselt-config-actions-include-config-operations ()
   "The configuration's action menu offers the whole-config actions."
   (let* ((labels (mapcar (lambda (action) (nth 1 action))
-                         (ei-actions (daselt-configuration)))))
+                          (ei-actions (daselt-configuration)))))
     (dolist (label '("Apply the configuration"
-                     "Save the configuration"
-                     "Export entries to their files"
-                     "Re-import the compiled code"
-                     "Edit in place"))
+                      "Save the configuration"
+                      "Export entries to their files"
+                      "Import entries from a file"
+                      "Re-import the compiled code"
+                      "Edit in place"))
       (should (member label labels)))))
+
+(ert-deftest daselt-config-navigate-call-interactively ()
+  "The navigate command works without an explicit argument.
+`M-x daselt-configuration-navigate' used to fail with
+wrong-number-of-arguments because the interactive form did not
+supply the CONFIG argument."
+  (let* ((config (daselt-configuration :name "test"))
+         (chosen nil))
+    (cl-letf (((symbol-function 'daselt-configuration-load)
+               (lambda () config))
+              ((symbol-function 'daselt-configuration-import)
+               (lambda (&optional _dir) config))
+              ((symbol-function 'ei-choose)
+               (lambda (c) (setq chosen c))))
+      (call-interactively #'daselt-configuration-navigate))
+    (should (eq chosen config))))
+
+;;;; Entry-file mode
+
+(ert-deftest daselt-config-entry-mode-derives-from-emacs-lisp ()
+  "The entry-file mode derives from `emacs-lisp-mode' and inherits its map."
+  (with-temp-buffer
+    (daselt-configuration-entry-mode)
+    (should (eq major-mode 'daselt-configuration-entry-mode))
+    (should (derived-mode-p 'emacs-lisp-mode))
+    ;; A binding of the parent map is reachable through the derived map.
+    (should (eq (keymap-lookup daselt-configuration-entry-mode-map "C-M-x")
+                'eval-defun))
+    ;; The re-import binding is installed.
+    (should (eq (keymap-lookup daselt-configuration-entry-mode-map "C-c C-i")
+                'daselt-configuration-entry-import))))
+
+(ert-deftest daselt-config-entry-mode-in-auto-mode-alist ()
+  "Every entry extension selects the entry-file mode on `find-file'."
+  (dolist (ext daselt-configuration-entry-extensions)
+    (should (eq (cdr (cl-assoc (concat "\\." ext "\\'") auto-mode-alist
+                                :test #'string=))
+                'daselt-configuration-entry-mode)))
+  (let ((file (make-temp-file "daselt-entry-mode" nil ".dbl")))
+    (unwind-protect
+        (with-current-buffer (find-file-noselect file)
+          (should (eq major-mode 'daselt-configuration-entry-mode))
+          (kill-buffer))
+      (delete-file file))))
+
+(ert-deftest daselt-config-entry-import-rejects-non-entry-file ()
+  "`daselt-configuration-entry-import' refuses buffers without an entry file."
+  (with-temp-buffer
+    (should-error (daselt-configuration-entry-import)
+                  :type 'user-error)))
+
+;;;; Layout staleness
+
+(ert-deftest daselt-config-layout-current-tracks-xkb-file ()
+  "Layout data is stale once the dxkb file it came from changes."
+  (let* ((xkb (make-temp-file "dxkb"))
+         (daselt-xkb-file xkb)
+         (daselt-xkb-layouts '(daselt-config-test--layout))
+         (daselt-config-test--layout '(old))
+         (config (daselt-configuration)))
+    (unwind-protect
+        (progn
+          (with-temp-file xkb (insert "old layout"))
+          (should-not (daselt-configuration-layout-current-p config))
+          (daselt-configuration--capture-layout-data config)
+          (should (daselt-configuration-layout-current-p config))
+          (with-temp-file xkb (insert "new layout"))
+          (should-not (daselt-configuration-layout-current-p config))
+          ;; Without a readable dxkb file the data cannot be rebuilt.
+          (delete-file xkb)
+          (should (daselt-configuration-layout-current-p config)))
+      (when (file-exists-p xkb) (delete-file xkb)))))
 
 (provide 'daselt-configuration-test)
 

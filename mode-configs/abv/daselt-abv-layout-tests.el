@@ -49,11 +49,11 @@
     (should (string= (oref l name) "daselt-default"))
     (should (consp (oref l layer-pairs)))
     (should (equal (oref l layer-pairs) '((1 . 2) (4 . 3) (5 . 6) (8 . 7))))
-    (should (consp (oref l prefix-placevals)))
-    (should (consp (oref l suffix-placevals)))
-    (should (consp (oref l infix-placevals)))
-    (should (consp (oref l root-placevals)))
-    (should (consp (oref l standalone-placevals)))
+    (should (consp (oref (oref l placevals) prefix-placevals)))
+    (should (consp (oref (oref l placevals) suffix-placevals)))
+    (should (consp (oref (oref l placevals) infix-placevals)))
+    (should (consp (oref (oref l placevals) root-placevals)))
+    (should (consp (oref (oref l placevals) standalone-placevals)))
     (should (object-of-class-p (oref l weights) 'abv-weights))))
 
 (ert-deftest daselt-abv-layout-class-can-be-instantiated ()
@@ -62,7 +62,33 @@
     (should (object-of-class-p layout 'daselt-abv-layout))
     (should (string= (oref layout name) "test"))
     (should (null (oref layout letter-frequency-alist)))
-    (should (= 100 (oref layout prefer-first-up-to)))))
+    (should (= 100 (oref (oref layout options) prefer-first-up-to)))))
+
+(ert-deftest daselt-abv-layout-default-layout-excludes-separators ()
+  "Expansion separators never appear as typing symbols.
+The expansion-beginning/end separators (and the syntax separator)
+delimit expansion islands while typing, so a placeval rendering to
+one of them would make the generated typing keys ambiguous."
+  (let* ((l daselt-abv--default-layout)
+         (parse-data (abv-parse-data))
+         (seps (delq nil
+                     (list (and (characterp (oref parse-data
+                                                  expansion-beginning-separator))
+                                (string (oref parse-data
+                                              expansion-beginning-separator)))
+                           (and (characterp (oref parse-data
+                                                  expansion-end-separator))
+                                (string (oref parse-data
+                                              expansion-end-separator)))
+                           (and (characterp (oref parse-data syntax-separator))
+                                (string (oref parse-data
+                                              syntax-separator))))))
+         (slots '(single-symbol-placevals prefix-placevals
+                  suffix-placevals infix-placevals root-placevals
+                  standalone-placevals standard-placevals)))
+    (dolist (slot slots)
+      (dolist (pv (slot-value l slot))
+        (should-not (member (cdr pv) seps))))))
 
 (ert-deftest daselt-abv-layout-filter-to-paired ()
   "`daselt-abv--filter-to-paired' keeps only lower-pair members.

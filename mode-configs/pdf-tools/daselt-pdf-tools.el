@@ -1,4 +1,4 @@
-;;; daselt-pdf-tools.del -- daselt-commands for pdf-tools  -*- lexical-binding: t; -*-
+;;; daselt-pdf-tools.el -- daselt-commands for pdf-tools  -*- lexical-binding: t; -*-
 
 ;; Copyright (C) 2024, 2025  Alexander Prähauser
 
@@ -52,4 +52,4 @@
   (daselt-bind-apply-bindlist daselt-pdf-isearch-active-mode-map-bindlist))
 
 (provide 'daselt-pdf-tools)
-;;; daselt-pdf-tools.del ends here
+;;; daselt-pdf-tools.el ends here

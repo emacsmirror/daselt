@@ -1,4 +1,4 @@
-;;; daselt-cdlatex.del --- daselt-commands for cdlatex  -*- lexical-binding: t; -*-
+;;; daselt-cdlatex.el --- daselt-commands for cdlatex  -*- lexical-binding: t; -*-
 
 ;; Copyright (C) 2024, 2025  Alexander Prähauser
 
@@ -71,4 +71,4 @@ so d-cdlatex-math-modify-modeline is called for math-symbols."
   (daselt-cdlatex-math-modify t))
 
 (provide 'daselt-cdlatex)
-;;; daselt-cdlatex.del ends here
+;;; daselt-cdlatex.el ends here

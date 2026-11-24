@@ -1,4 +1,4 @@
-;;; daselt-icicles.del ---  Evaluated code for Daselt's Icicles Module      -*- lexical-binding: t; -*-
+;;; daselt-icicles.el ---  Evaluated code for Daselt's Icicles Module      -*- lexical-binding: t; -*-
 
 ;; Copyright (C) 2024, 2025  Alexander Prähauser
 
@@ -494,4 +494,4 @@ This cycles among all possible values of the option in the reverse order."
 
 ;;;; Provide
 (provide 'daselt-icicles)
-;;;  daselt-icicles.del ends here
+;;;  daselt-icicles.el ends here

@@ -1,4 +1,4 @@
-;;; daselt-corfu.del -- daselt-code for Corfu  -*- lexical-binding: t; -*-
+;;; daselt-corfu.el -- daselt-code for Corfu  -*- lexical-binding: t; -*-
 
 ;; Copyright (C) 2024, 2025  Alexander Prähauser
 
@@ -33,4 +33,4 @@
                  `((completion-in-region-mode . ,corfu-map))))
 
 (provide 'daselt-corfu)
-;;; daselt-corfu.del ends here
+;;; daselt-corfu.el ends here

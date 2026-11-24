@@ -1,4 +1,4 @@
-;;; daselt-doremi.del -- daselt-functions for daselt-doremi  -*- lexical-binding: t; -*-
+;;; daselt-doremi.el -- daselt-functions for daselt-doremi  -*- lexical-binding: t; -*-
 
 ;; Copyright (C) 2024, 2025  Alexander Prähauser
 
@@ -54,4 +54,4 @@
                            (string-match-p "customs" (file-name-base filepath))))))
 
 (provide 'daselt-doremi)
-;;; daselt-doremi.del ends here
+;;; daselt-doremi.el ends here

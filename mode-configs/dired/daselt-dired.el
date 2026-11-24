@@ -1,4 +1,4 @@
-;;; daselt-dired.del --- Daselt-code for Dired    -*- lexical-binding: t; -*-
+;;; daselt-dired.el --- Daselt-code for Dired    -*- lexical-binding: t; -*-
 
 ;; Copyright (C) 2025  Alexander Prähauser
 
@@ -44,5 +44,5 @@
 
 
 (provide 'daselt-dired)
-;;; daselt-dired.del ends here
+;;; daselt-dired.el ends here
 

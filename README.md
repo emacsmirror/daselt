@@ -21,11 +21,15 @@ This package is [Daselt](https://gitlab.com/nameiwillforget/daselt)'s [Emacs](ht
   `daselt-configuration-data.el`, loaded quickly at startup (see
   `daselt-mode`), navigable and editable through the ei-interface choice
   interface (`daselt-configuration-navigate`; ei-interface is not on MELPA
-  yet, link a local checkout through the Eldev file), and re-imported per
-  machine when the compiled code was built on a different computer
-  (`daselt-configuration-import-compiled-code`).  The `.dbl`/`.dcl`/...
-  files remain as an export target for diffing and sharing
-  (`daselt-configuration-export`).
+yet, link a local checkout through the Eldev file), and re-imported per
+machine when the compiled code was built on a different computer
+(`daselt-configuration-import-compiled-code`).  The `.dbl`/`.dcl`/...
+files remain as an export target for diffing and sharing
+(`daselt-configuration-export`), and single files can be re-imported
+into the object (`daselt-configuration-import-file`).  Entry files
+are visited in `daselt-configuration-entry-mode`, derived from
+`emacs-lisp-mode`; it binds re-importing the visited file
+(`C-c C-i`).
 
 - `daselt-mode` provides a mode that implements Daselt's shortcut layout in
   Emacs.  On startup it loads the configuration object; on first start (or

@@ -33,6 +33,10 @@
 ;;                              inflection, word-type and conversion
 ;;                              triggers.
 ;;
+;; The Daselt keybindings of the abv integration (the ei choice
+;; interface's minibuffer keys and the abv edit-buffer maps) are
+;; defined in abv.dbl and documented in doc/keybindings.org.
+;;
 ;; Requiring this module pulls in all of the above in the right order
 ;; and re-exports `daselt-abv' for backwards compatibility.
 

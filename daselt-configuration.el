@@ -49,7 +49,9 @@
 ;; `daselt-configuration-import' reads the `.dbl'/`.dcl'/... files
 ;; of `mode-configs/' into a fresh object, and
 ;; `daselt-configuration-export' writes the entries back to their
-;; source files for diffing and sharing.
+;; source files for diffing and sharing.  Entry files are visited
+;; in `daselt-configuration-entry-mode', derived from
+;; `emacs-lisp-mode'; it binds re-importing the visited file.
 
 ;;; Code:
 
@@ -65,6 +67,8 @@
   "Directory Daselt's Emacs component is installed in.
 Defined in `daselt.el'; declared here so the functions below can
 be used before it is loaded.")
+
+(defvar daselt-xkb-file)
 
 (defgroup daselt-configuration nil
   "The persistent Daselt configuration object."
@@ -197,6 +201,13 @@ layout symbols: every symbol of `daselt-xkb-layouts' and the
 symbol named by `daselt-dfk-layout'.  Restoring these lets the
 fast start-up path translate coordinates into key strings
 without re-parsing the dxkb file.")
+   (xkb-digest
+    :initarg :xkb-digest
+    :initform nil
+    :type (or null string)
+    :documentation "SHA-256 digest of `daselt-xkb-file' when the
+layout data was captured.  See
+`daselt-configuration-layout-current-p'.")
    (outside-mods
     :initarg :outside-mods
     :initform nil
@@ -333,24 +344,25 @@ Signal an error when the file is missing or unreadable."
 ;;;; Importing from the mode-configs directory
 
 (defun daselt-configuration--read-forms-from-file (filename)
-  "Read all top-level forms of FILENAME, skipping comments."
-  (with-current-buffer (find-file-noselect filename)
-    (unwind-protect
-        (save-excursion
-          (goto-char (point-min))
-          (let (forms)
-            (condition-case nil
-                (while t
-                  (skip-chars-forward " \t\r\n")
-                  (when (eq (char-after) ?\;)
-                    (forward-comment 1))
-                  (skip-chars-forward " \t\r\n")
-                  (when (eobp) (signal 'end-of-file nil))
-                  (push (read (current-buffer)) forms))
-              (end-of-file))
-            (nreverse forms)))
-      (unless (bound-and-true-p daselt-mode-keep-read-buffers)
-        (kill-buffer (current-buffer))))))
+  "Read all top-level forms of FILENAME, skipping comments.
+Always read the current on-disk content into a temporary buffer:
+a buffer visiting FILENAME (stale or with unsaved edits) must not
+shadow the file, or an import silently reads old forms."
+  (with-temp-buffer
+    (insert-file-contents filename)
+    (save-excursion
+      (goto-char (point-min))
+      (let (forms)
+        (condition-case nil
+            (while t
+              (skip-chars-forward " \t\r\n")
+              (when (eq (char-after) ?\;)
+                (forward-comment 1))
+              (skip-chars-forward " \t\r\n")
+              (when (eobp) (signal 'end-of-file nil))
+              (push (read (current-buffer)) forms))
+          (end-of-file))
+        (nreverse forms)))))
 
 (defun daselt-configuration--kind-from-filename (filename)
   "Derive the entry kind of FILENAME from its name modifiers.
@@ -413,6 +425,38 @@ REL is FILENAME relative to `daselt-emacs-dir'."
     (unless (string-match-p "tests?" (file-name-nondirectory filename))
       (push rel (slot-value package 'lisp-files))))))
 
+(defun daselt-configuration--ensure-package (config name)
+  "Return the package named NAME in CONFIG, creating it when absent.
+A new package is registered in CONFIG and enabled like the
+directory import does: from the `daselt-<name>' customization
+option when bound, else by default.  The enabled flag replaces
+the generated `daselt-<pkg>' customization options of the old
+directory machinery; packages already in the object keep their
+flag (the user may have toggled it through the ei interface),
+and new ones are enabled by default --- the entries are deferred
+until the package's feature loads, so nothing happens for
+packages that are never loaded.  The old defaults
+\(`featurep'/`package-installed-p') disabled built-in packages
+like dired and site-lisp packages like abv.  Daselt's own
+configuration must always be enabled; the old machinery forced
+this with `(setopt daselt-daselt-mode t)'.  Return
+\(PACKAGE . NEW-P), with NEW-P non-nil for a created package."
+  (let ((package (daselt-configuration-find-package config name))
+        (new-p nil))
+    (unless package
+      (setq package (daselt-package-config :name name)
+            new-p t)
+      (let ((custom (intern (format "daselt-%s" name))))
+        (setf (slot-value package 'enabled)
+              (if (boundp custom)
+                  (and (symbol-value custom) t)
+                t)))
+      (daselt-configuration-update-package config package))
+    ;; Daselt's own configuration must always be enabled.
+    (when (eq name 'daselt-mode)
+      (setf (slot-value package 'enabled) t))
+    (cons package new-p)))
+
 (defun daselt-configuration--import-directory (config dir)
   "Import the package subdirectories of DIR into CONFIG.
 Recurse into nested directories, so nested packages (like
@@ -420,11 +464,7 @@ Recurse into nested directories, so nested packages (like
   (dolist (subdir (directory-files dir t "\\`[^.]"))
     (when (file-directory-p subdir)
       (let* ((name (intern (file-name-nondirectory (directory-file-name subdir))))
-             (package (daselt-configuration-find-package config name))
-             (new-package (null package)))
-        (unless package
-          (setq package (daselt-package-config :name name))
-          (daselt-configuration-update-package config package))
+             (package (car (daselt-configuration--ensure-package config name))))
         (dolist (file (directory-files subdir t "\\.\\(el\\|del\\|dbl\\|dbf\\|dcl\\|dal\\|daf\\|dhl\\|deio\\|dclo\\)\\'"))
           (unless (or (file-directory-p file)
                       ;; Skip compiled artifacts.
@@ -432,25 +472,6 @@ Recurse into nested directories, so nested packages (like
             (daselt-configuration--import-file
              package (file-name-extension file) file
              (file-relative-name file daselt-emacs-dir))))
-        ;; The enabled flag replaces the generated `daselt-<pkg>'
-        ;; customization options of the old directory machinery.
-        ;; Packages already in the object keep their flag (the user
-        ;; may have toggled it through the ei interface); new ones
-        ;; are enabled by default --- the entries are deferred until
-        ;; the package's feature loads, so nothing happens for
-        ;; packages that are never loaded.  The old defaults
-        ;; (`featurep'/`package-installed-p') disabled built-in
-        ;; packages like dired and site-lisp packages like abv.
-        (when new-package
-          (let ((custom (intern (format "daselt-%s" name))))
-            (setf (slot-value package 'enabled)
-                  (if (boundp custom)
-                      (and (symbol-value custom) t)
-                    t))))
-        ;; Daselt's own configuration must always be enabled; the
-        ;; old machinery forced this with `(setopt daselt-daselt-mode t)'.
-        (when (eq name 'daselt-mode)
-          (setf (slot-value package 'enabled) t))
         ;; Nested package directories.
         (daselt-configuration--import-directory config subdir)))))
 
@@ -475,6 +496,147 @@ available.  Return, and save, the configuration."
                (length (oref config packages))
                (daselt-configuration--file)))
     config))
+
+(defconst daselt-configuration--import-extensions
+  '("el" "del" "dbl" "dbf" "dcl" "dal" "daf" "dhl" "deio" "dclo")
+  "File extensions `daselt-configuration-import-file' accepts.
+Mirrors the extension matching of `daselt-configuration--import-directory'.")
+
+(defun daselt-configuration--import-file-p (file)
+  "Return non-nil when FILE is an importable configuration file.
+An existing file with one of the importable extensions (see
+`daselt-configuration--import-extensions'), never a directory."
+  (and (file-exists-p file)
+       (not (file-directory-p file))
+       (member (file-name-extension file)
+               daselt-configuration--import-extensions)))
+
+(defun daselt-configuration--latest-entry-file (dir)
+  "Return the most recently modified entry file under DIR, or nil.
+Entry files only (`.dbl'/`.dbf'/`.dcl'/`.dal'/`.daf'/`.dhl'/`.deio'/`.dclo');
+lisp files are never import defaults.  A nonexistent DIR yields nil."
+  (when (file-directory-p dir)
+    (car (sort
+          (directory-files-recursively
+           dir "\\.\\(dbl\\|dbf\\|dcl\\|dal\\|daf\\|dhl\\|deio\\|dclo\\)\\'")
+          (lambda (a b)
+            (time-less-p (nth 5 (file-attributes b))
+                         (nth 5 (file-attributes a))))))))
+
+(defun daselt-configuration--import-default ()
+  "Return the most plausible entry file to import by default.
+The current buffer's file when it is an entry file (the file just
+edited), else the most recently modified entry file under
+`mode-configs/'.  Without an explicit default, completion
+frameworks show the current buffer's file anyway (Icicles does)
+but return a directory on RET."
+  (or (let ((bf (buffer-file-name)))
+        (when (and bf
+                   (member (file-name-extension bf)
+                           '("dbl" "dbf" "dcl" "dal" "daf" "dhl"
+                             "deio" "dclo")))
+          bf))
+      (when (and (boundp 'daselt-emacs-dir) daselt-emacs-dir)
+        (daselt-configuration--latest-entry-file
+         (expand-file-name "mode-configs" daselt-emacs-dir)))))
+
+(defun daselt-configuration--resolve-import-choice (file default _dir)
+  "Resolve the completion result FILE to an importable file, or nil.
+FILE is what `read-file-name' returned with DEFAULT as the
+default.  Return FILE when it is importable.  Return DEFAULT when
+FILE is a directory: plain RET returns the pre-inserted directory,
+an erased minibuffer returns `default-directory', and completion
+frameworks like Icicles return directories on RET --- and the
+displayed hint of `read-file-name' does not even come from its
+DEFAULT argument, so the default has to be resolved here.
+Return nil for anything else non-importable so the caller can
+re-prompt."
+  (cond ((daselt-configuration--import-file-p file) file)
+        ((and default (file-directory-p file)) default)
+        (t nil)))
+
+(defun daselt-configuration--read-import-file ()
+  "Read a configuration entry file to import, with completion.
+Default to the `mode-configs/' directory and complete over the
+importable extensions.  The default, named in the prompt, is the
+current buffer's entry file or the most recently modified entry
+file; an empty RET resolves to it.  Only a real entry file is
+accepted: completion frameworks like Icicles return directories
+on RET, which used to slip through and import nothing under a
+junk package named after the parent directory."
+  (cl-block exit
+    (while t
+      (let* ((default (daselt-configuration--import-default))
+             (file (expand-file-name
+                    (read-file-name
+                     (if default
+                         (format "Import configuration file (default %s): "
+                                 (file-name-nondirectory default))
+                       "Import configuration file: ")
+                     (expand-file-name "mode-configs" daselt-emacs-dir)
+                     default t nil
+                     (lambda (f)
+                       (or (file-directory-p f)
+                           (member
+                            (file-name-extension f)
+                            daselt-configuration--import-extensions)))))))
+        (let ((choice (daselt-configuration--resolve-import-choice
+                       file default nil)))
+          (when choice
+            (cl-return-from exit choice))
+          (message "%s is not an importable configuration file" file)
+          (sit-for 1))))))
+
+(defun daselt-configuration-import-file (file &optional config apply)
+  "Import the configuration FILE into CONFIG; save and return CONFIG.
+FILE is a `.dbl'/`.dbf'/`.dcl'/`.dal'/`.daf'/`.dhl' entry file
+(or a `.deio'/`.dclo' persistent object, which is unwrapped); its
+forms are read into the package named after FILE's directory,
+replacing the entries previously imported from FILE.  This is the
+file-based path back into the collection: edit an exported file
+\(found with `daselt-configuration-find-entry-file') and re-import
+it.  Importing a `.el'/`.del' lisp file registers it and re-imports
+the compiled code.  CONFIG defaults to the current configuration,
+built with `daselt-configuration-import' when there is none yet.
+With APPLY non-nil, also apply the package through
+`daselt-configuration-apply-package', so the imported entries
+become effective immediately (entries of a loaded package apply
+at once, the rest defer until their package loads, as at
+startup); APPLY is always set when called interactively."
+  (interactive (list (daselt-configuration--read-import-file) nil t))
+  (let* ((file (expand-file-name file))
+         (ext (file-name-extension file)))
+    ;; Refuse a non-importable pick (a directory or a stray
+    ;; extension) before touching the configuration; importing a
+    ;; directory used to succeed vacuously and save a junk package.
+    (unless (daselt-configuration--import-file-p file)
+      (user-error "Not an importable configuration file: %s" file))
+    (let* ((config (or config
+                       (condition-case nil
+                           (daselt-configuration-load)
+                         (error (daselt-configuration-import)))))
+           (rel (file-relative-name file daselt-emacs-dir))
+           (name (intern (daselt-base-containing-directory-base-name file)))
+           (package (car (daselt-configuration--ensure-package config name))))
+      ;; Replace the entries of a previous import of FILE.
+      (dolist (slot '(bindlists bindforms constantlists
+                              advicelists adviceforms hooklists))
+        (setf (slot-value package slot)
+              (cl-remove-if (lambda (entry)
+                              (equal (oref entry source-file) rel))
+                            (slot-value package slot))))
+      (setf (slot-value package 'lisp-files)
+            (cl-remove rel (slot-value package 'lisp-files) :test #'equal))
+      (daselt-configuration--import-file package ext file rel)
+      (when (member ext '("el" "del"))
+        (daselt-configuration-import-compiled-code config))
+      (daselt-configuration-save config)
+      (when apply
+        (daselt-configuration-apply-package package))
+      (when (called-interactively-p 'interactive)
+        (message "Imported %s into package `%s' and saved the configuration%s"
+                 rel name (if apply "; applying the package" "")))
+      config)))
 
 (defun daselt-configuration--capture-layout-data (config)
   "Fill CONFIG's layout slots from the current runtime state."
@@ -502,7 +664,24 @@ available.  Return, and save, the configuration."
                (boundp daselt-dfk-layout))
       (cl-pushnew (cons daselt-dfk-layout (symbol-value daselt-dfk-layout))
                   data :test #'equal))
-    (setf (slot-value config 'layout-data) data)))
+    (setf (slot-value config 'layout-data) data))
+  (setf (slot-value config 'xkb-digest) (daselt-configuration--xkb-digest)))
+
+(defun daselt-configuration--xkb-digest ()
+  "Return the digest of `daselt-xkb-file', or nil if it is unreadable."
+  (and (bound-and-true-p daselt-xkb-file)
+       (file-readable-p daselt-xkb-file)
+       (daselt-configuration--file-digest daselt-xkb-file)))
+
+(defun daselt-configuration-layout-current-p (config)
+  "Return non-nil when CONFIG's layout data matches `daselt-xkb-file'.
+The data is current when it exists and was captured from a dxkb
+file with the same contents.  An unreadable dxkb file cannot be
+re-parsed, so the stored data counts as current then."
+  (and (oref config layout-data)
+       (let ((digest (daselt-configuration--xkb-digest)))
+         (or (null digest)
+             (equal digest (oref config xkb-digest))))))
 
 (defun daselt-configuration--restore-layout-data (config)
   "Restore the runtime layout state from CONFIG's layout slots."
@@ -1117,6 +1296,9 @@ leaves everything unchanged."
                (lambda (c) (daselt-configuration-save c)))
          (list ?e "Export entries to their files"
                (lambda (c) (daselt-configuration-export c)))
+         (list ?f "Import entries from a file"
+               (lambda (c) (daselt-configuration-import-file
+                            (daselt-configuration--read-import-file) c t)))
          (list ?i "Re-import the compiled code"
                (lambda (c) (daselt-configuration-import-compiled-code c))))
    (cl-call-next-method config)))
@@ -1147,16 +1329,87 @@ object.  This replaces `daselt-dirs-find-bindlists-file' and
                     daselt-emacs-dir))
       (message "No entry files recorded; run daselt-configuration-import first"))))
 
+;;;; Editing entry files
+
+(defconst daselt-configuration-entry-extensions
+  '("dbl" "dbf" "dcl" "dal" "daf" "dhl" "deio" "dclo")
+  "File extensions of Daselt configuration entry files.
+The entry-file part of `daselt-configuration--import-extensions':
+the `.el'/`.del' lisp files are code, not entries, and stay in
+`emacs-lisp-mode'.")
+
+(defun daselt-configuration-entry-import ()
+  "Import the entry file visited in the current buffer and apply it.
+Save the buffer first when modified, then hand the file to
+`daselt-configuration-import-file' with APPLY, so the edits become
+effective at once.  This is the file-based path back into the
+collection after editing a file found with
+`daselt-configuration-find-entry-file'."
+  (interactive)
+  (let ((file (buffer-file-name)))
+    (unless (and file
+                 (member (file-name-extension file)
+                         daselt-configuration-entry-extensions))
+      (user-error "Not a Daselt configuration entry file"))
+    (when (buffer-modified-p)
+      (save-buffer))
+    (daselt-configuration-import-file file nil t)))
+
+(defvar-keymap daselt-configuration-entry-mode-map
+  :parent emacs-lisp-mode-map
+  "C-c C-i" #'daselt-configuration-entry-import)
+
+(define-derived-mode daselt-configuration-entry-mode emacs-lisp-mode
+  "Daselt-Entry"
+  ;; This replaces the per-type modes of the old `daselt-dirs'
+  ;; machinery (`daselt-dirs-create-save-customized-modes'), which
+  ;; were generated for each file type separately.
+  "Major mode for editing Daselt configuration entry files.
+Files with one of the `daselt-configuration-entry-extensions'
+visit in this mode: `.dbl' bindlists, `.dbf' bindforms, `.dcl'
+constantlists, `.dal' advicelists, `.daf' adviceforms, `.dhl'
+hooklists and `.deio'/`.dclo' persistent objects.
+
+The mode is derived from `emacs-lisp-mode': entry files hold
+plain s-expressions, so the syntax, font-lock, indentation and
+sexp motion of Emacs Lisp apply unchanged, and the `;;;;'
+section headers of exported files work with the outline
+navigation inherited from it.
+
+Re-import the visited file into the configuration (and apply its
+package) with \\[daselt-configuration-entry-import].
+
+\\{daselt-configuration-entry-mode-map}")
+
+(dolist (ext daselt-configuration-entry-extensions)
+  (let ((regexp (concat "\\." ext "\\'")))
+    ;; Like the old machinery: never override a mode another
+    ;; package installed for EXT.
+    (unless (cl-member regexp auto-mode-alist
+                       :key #'car :test #'string=)
+      (add-to-list 'auto-mode-alist
+                   (cons regexp 'daselt-configuration-entry-mode)))))
+
 ;;;; Navigation with the ei interface
 
 (defun daselt-configuration-navigate (config)
-  "Navigate CONFIG with the `ei-interface' choice interface."
-  (interactive)
+  "Navigate CONFIG with the `ei-interface' choice interface.
+When called interactively, load the configuration object,
+importing it with `daselt-configuration-import' when there is
+none yet."
+  (interactive
+   (list (condition-case nil
+            (daselt-configuration-load)
+          (error (daselt-configuration-import)))))
   (let ((config (or config
                     (condition-case nil
                         (daselt-configuration-load)
                       (error (daselt-configuration-import)))))
-        (ei-current-choice-history nil))
+        (ei-current-choice-history nil)
+        ;; Read with the default reader of `ei-interface': a reader
+        ;; installed globally by another package, such as the
+        ;; collection history of abv, is not about this object.
+        (ei-completing-read-function nil))
     (ei-choose config)))
 
 (defun daselt-configuration-current ()

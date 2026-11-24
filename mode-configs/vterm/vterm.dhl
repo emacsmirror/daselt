@@ -1,0 +1,2 @@
+((daselt-vterm-mode . vterm-mode-hook)
+ (daselt-vterm--follow-copy-mode . vterm-copy-mode-hook))

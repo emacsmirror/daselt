@@ -34,7 +34,7 @@
 ;;;;;;; s-4
 ;;;;;;;; s-4-0
  (("s-" . (4 0 -3)) . #'org-noter-sync-prev-page-or-chapter)
- (("s-" . (4 0 -2)) . #'org-noter-prev-note)
+ (("s-" . (4 0 -2)) . #'org-noter-sync-prev-note)
  (("s-" . (4 0 2)) . #'org-noter-sync-next-note)
  (("s-" . (4 0 3)) . #'org-noter-sync-next-page-or-chapter)
 

@@ -1,4 +1,4 @@
-;;; daselt-org.del -- daselt-commands for org  -*- lexical-binding: t; -*-
+;;; daselt-org.el -- daselt-commands for org  -*- lexical-binding: t; -*-
 
 ;; Copyright (C) 2024, 2025  Alexander Prähauser
 
