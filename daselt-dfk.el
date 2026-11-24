@@ -76,6 +76,7 @@
 ;; in the group `daselt-dfk'.
 
 ;;; Code:
+(require 'cl-lib)
 ;;;; Preamble
 (defvar daselt-xkb-layout)
 (require 'daselt-coords)
