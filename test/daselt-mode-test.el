@@ -34,7 +34,7 @@ delivers at C-(1 1 -2)."
   (let ((dir (make-temp-file "daselt-stump-test" :dir)))
     (make-directory (expand-file-name "stumpwm" dir) t)
     (with-temp-file (expand-file-name "stumpwm/remapped-keys-special.dbl" dir)
-      (insert "(\"emacs\"\n ((\"C-\" . \"g\") . \"C-x\")\n ((\"C-\" . \"x\") . \"C-g\"))\n"))
+      (insert "(\"emacs\"\n ((\"C-\" . \"g\") . \"C-x\")\n ((\"C-\" . \"x\") . \"C-g\")\n ((\"C-\" . \"i\") . \"Prior\")\n ((\"C-\" . \"n\") . \"Next\"))\n"))
     (unwind-protect
         (let ((daselt-stump t)
               (daselt-mode-stump-configs-directory dir)
@@ -48,7 +48,8 @@ delivers at C-(1 1 -2)."
                          (concat (car loc) (cdr loc))))))
             (daselt-mode-set-outside-translations))
           (should (equal daselt-bind-outside-translations-alist
-                         '(("C-g" . "C-x") ("C-x" . "C-g")))))
+                         '(("C-g" . "C-x") ("C-x" . "C-g")
+                           ("C-i" . "<prior>") ("C-n" . "<next>")))))
       (delete-directory dir t))))
 
 (ert-deftest daselt-mode-outside-translations-inactive-without-stump ()

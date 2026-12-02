@@ -133,7 +133,7 @@ Can be overwritten for any particular row using `daselt-xkb-rowlist'."
   :group 'daselt-xkb)
 
 (defcustom daselt-xkb-special-key-names
-  '("Delete" "BackSpace" "Tab" "Escape" "Print" "Space" "Up" "Left" "Right" "Down" "Home" "End" "Return")
+  '("Delete" "BackSpace" "Tab" "Escape" "Print" "Space" "Up" "Left" "Right" "Down" "Home" "End" "Prior" "Next" "Return")
   "List of control characters and function key names used in Daselt."
   :type '(repeat string)
   :group 'daselt-xkb)
