@@ -358,6 +358,165 @@ position with the suffix selected for one source type at a time."
                             layout entry from-type)
                            (symbol-name (car (cdr entry))))))))))))
 
+;;;; Word drill
+
+(defun daselt-abv-syntax-help--combo-point (layout combo)
+  "Return (PREFIX . DIMS) for the drill COMBO on LAYOUT, or nil.
+PREFIX is the typed prefix of COMBO and DIMS the vector of the
+layer, row and column of each trigger character in turn (see
+`abv-syntax-help-split-combo').  Return nil when COMBO has no
+triggers or a trigger character has no integer coordinate."
+  (pcase-let ((`(,prefix . ,triggers) (abv-syntax-help-split-combo combo)))
+    (let ((coords (mapcar (lambda (char) (daselt-abv--char-coord layout char))
+                          triggers)))
+      (and coords
+           (cl-every (lambda (coord) (and (= 3 (length coord))
+                                          (cl-every #'integerp coord)))
+                     coords)
+           (cons prefix (apply #'vector (apply #'append coords)))))))
+
+(defun daselt-abv-syntax-help--box-size (box)
+  "Return the number of combo points in BOX, a list (PREFIX LOW . HIGH)."
+  (cl-loop for low across (cadr box)
+           for high across (cddr box)
+           for size = (1+ (- high low)) then (* size (1+ (- high low)))
+           finally return size))
+
+(defun daselt-abv-syntax-help--merge-along (boxes dim)
+  "Merge BOXES that are adjacent along dimension DIM.
+BOXES are lists (PREFIX LOW . HIGH) of vectors of inclusive
+bounds.  Boxes with the same prefix and bounds in every other
+dimension merge when their ranges in DIM are consecutive."
+  (let ((lines (make-hash-table :test #'equal))
+        merged)
+    (dolist (box boxes)
+      (let ((low (copy-sequence (cadr box)))
+            (high (copy-sequence (cddr box))))
+        (aset low dim nil)
+        (aset high dim nil)
+        (push box (gethash (list (car box) low high) lines))))
+    (maphash
+     (lambda (_key line)
+       (let (run)
+         (dolist (box (sort line :key (lambda (box) (aref (cadr box) dim))))
+           (if (and run (= (aref (cadr box) dim)
+                           (1+ (aref (cddr run) dim))))
+               (let ((high (copy-sequence (cddr run))))
+                 (aset high dim (aref (cddr box) dim))
+                 (setq run (cons (car run) (cons (cadr run) high))))
+             (when run (push run merged))
+             (setq run box)))
+         (push run merged)))
+     lines)
+    merged))
+
+(defun daselt-abv-syntax-help--largest-boxes (points)
+  "Return the largest boxes of POINTS as lists (PREFIX LOW . HIGH).
+POINTS are (PREFIX . DIMS) as from
+`daselt-abv-syntax-help--combo-point', all with the same number of
+dimensions.  A box is a set of points with the same prefix whose
+DIMS fill a consecutive range in every dimension: a span along one
+coordinate, a rectangle across two, and so on.  Boxes are found by
+merging adjacent points along one dimension after the other (see
+`daselt-abv-syntax-help--merge-along'), starting from each
+dimension in turn, since the merge order decides which boxes form.
+The boxes, which may overlap, come in the order of their starting
+dimension, columns before rows before layers within a trigger."
+  (let* ((dims (cl-loop for base from 0 below (length (cdar points)) by 3
+                        append (list (+ base 2) (+ base 1) base)))
+         (units (mapcar (lambda (point)
+                          (cons (car point) (cons (cdr point) (cdr point))))
+                        points))
+         (size 0)
+         best)
+    (dolist (first dims)
+      (dolist (box (cl-reduce #'daselt-abv-syntax-help--merge-along
+                              (cons first (remq first dims))
+                              :initial-value units))
+        (let ((box-size (daselt-abv-syntax-help--box-size box)))
+          (cond ((> box-size size)
+                 (setq size box-size
+                       best (list box)))
+                ((and (= box-size size) (not (member box best)))
+                 (push box best))))))
+    (nreverse best)))
+
+(defun daselt-abv-syntax-help--box-points (box points)
+  "Return the POINTS inside BOX, a list (PREFIX LOW . HIGH)."
+  (cl-remove-if-not
+   (lambda (point)
+     (and (equal (car point) (car box))
+          (= (length (cdr point)) (length (cadr box)))
+          (cl-loop for value across (cdr point)
+                   for low across (cadr box)
+                   for high across (cddr box)
+                   always (<= low value high))))
+   points))
+
+(defun daselt-abv-syntax-help--box-label (box)
+  "Return the label of BOX, a list (PREFIX LOW . HIGH).
+The label is the typed prefix followed by one (LAYER ROW COL)
+coordinate per trigger character; a dimension BOX spans shows its
+range as LOW–HIGH."
+  (let ((cells (cl-loop for low across (cadr box)
+                        for high across (cddr box)
+                        collect (if (= low high)
+                                    (number-to-string low)
+                                  (format "%d–%d" low high)))))
+    (concat (car box)
+            (mapconcat (lambda (coord)
+                         (concat "(" (string-join coord " ") ")"))
+                       (seq-partition cells 3)
+                       ""))))
+
+(defun daselt-abv-syntax-help-combo-sectors (layout combos)
+  "Return the coordinate sectors of the drill COMBOS on LAYOUT.
+Each trigger character of a combo is read as its coordinate on
+LAYOUT, and combos are gathered greedily into boxes of
+consecutive coordinates, the largest first (see
+`daselt-abv-syntax-help--largest-boxes'): each round takes the
+largest boxes that do not overlap, which removing their points
+cannot make smaller than any box left.  Return the box labels
+\(see `daselt-abv-syntax-help--box-label') ordered by their
+earliest combo in COMBOS; combos without trigger coordinates keep
+their literal spelling."
+  (let* ((points (make-hash-table :test #'equal))
+         (order (cl-loop for combo in combos
+                         for i from 0
+                         for point = (daselt-abv-syntax-help--combo-point
+                                      layout combo)
+                         if point
+                         do (puthash point i points)
+                         else collect (cons i (substring-no-properties combo))))
+         (pending (hash-table-keys points)))
+    (while pending
+      ;; Boxes only form among points with the same trigger count.
+      (let ((len (length (cdar pending))))
+        (dolist (box (daselt-abv-syntax-help--largest-boxes
+                      (cl-remove-if-not (lambda (point)
+                                          (= len (length (cdr point))))
+                                        pending)))
+          (let ((inside (daselt-abv-syntax-help--box-points box pending)))
+            ;; A box overlapping one taken this round lost points.
+            (when (= (length inside) (daselt-abv-syntax-help--box-size box))
+              (push (cons (cl-loop for point in inside
+                                   minimize (gethash point points))
+                          (daselt-abv-syntax-help--box-label box))
+                    order)
+              (setq pending (cl-set-difference pending inside
+                                               :test #'eq)))))))
+    (mapcar #'cdr (sort order :key #'car))))
+
+(cl-defmethod abv-layout-syntax-help-combos-label
+    ((layout daselt-abv-layout) combos)
+  "Daselt: label all COMBOS as coordinate sectors.
+On Daselt a trigger's position encodes its grammatical effect, so
+the combos producing one result are shown as boxes of trigger
+coordinates (see `daselt-abv-syntax-help-combo-sectors') rather
+than as trigger characters; the sectors include the first combo."
+  (abv-syntax-help--others-label
+   (daselt-abv-syntax-help-combo-sectors layout combos)))
+
 ;;;; Interactive commands
 
 ;;;###autoload

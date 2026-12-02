@@ -249,5 +249,23 @@ no method while its position affix remains decodable."
   (daselt-abv-syntax-help--with-layout layout
     (should-error (abv-layout-visualize-conversion-triggers layout))))
 
+;;;; Word drill
+
+(ert-deftest daselt-abv-syntax-help-combo-sectors ()
+  "Drill combos gather into boxes of consecutive trigger coordinates.
+The largest box wins, so a rectangle beats a longer span, and
+sectors keep the order of their earliest combo."
+  (let ((coords '((?a 1 0 1) (?b 1 0 2) (?c 1 0 3)
+                  (?d 1 1 1) (?f 1 1 2) (?e 2 0 5))))
+    (cl-letf (((symbol-function 'daselt-abv--char-coord)
+               (lambda (_layout char) (cdr (assq char coords)))))
+      (should
+       (equal (daselt-abv-syntax-help-combo-sectors
+               nil (cons "k"
+                         (mapcar (lambda (triggers)
+                                   (abv-syntax-help--combo "k;" triggers))
+                                 '("d" "a" "eb" "c" "b" "ea" "f"))))
+              '("k" "k;(1 0–1 1–2)" "k;(2 0 5)(1 0 1–2)" "k;(1 0 3)"))))))
+
 (provide 'daselt-abv-syntax-help-tests)
 ;;; daselt-abv-syntax-help-tests.el ends here
