@@ -112,7 +112,10 @@ through the scrollback instead of being reset by the next redraw."
  ("C-u" "kill to beginning of line")
  ("C-t" "transpose characters")
  ("M-t" "transpose words")
- ("C-c" "interrupt"))
+ ("C-c" "interrupt")
+ ("prior" "prior")
+ ("next" "next")
+ )
 
 (provide 'daselt-vterm)
 ;;; daselt-vterm.el ends here

@@ -9,18 +9,9 @@
 ;;;;;;;; 0-0
  ((0 0 -6) . #'vterm-copy-mode)
 
-;;;;;;; 7
-;;;;;;;; 7--1
- ((7 -1 -1) . #'daselt-vterm-send-C-a)
- ((7 -1 1) . #'daselt-vterm-send-C-e)
-
 ;;;;;;;; 7-0
- ((7 0 -4) . #'daselt-vterm-copy-mode-and-repeat)
- ((7 0 -3) . #'daselt-vterm-copy-mode-and-repeat)
- ((7 0 -2) . #'daselt-vterm-send-C-a)
- ((7 0 2) . #'daselt-vterm-send-C-e)
- ((7 0 3) . #'daselt-vterm-copy-mode-and-repeat)
- ((7 0 4) . #'daselt-vterm-copy-mode-and-repeat)
+ (("C-" . (4 0 -4)) . #'vterm-send-prior)
+ (("C-" . (4 0 4)) . #'vterm-send-next)
 
 ;;;;;; C-
 ;;;;;;; C-1
@@ -71,8 +62,8 @@
 
 ;;;;;;; 7
 ;;;;;;;; 7--1
- ((7 -1 -1) . #'vterm-beginning-of-line)
- ((7 -1 1) . #'vterm-end-of-line)
+ ((7 0 -1) . #'vterm-beginning-of-line)
+ ((7 0 1) . #'vterm-end-of-line)
 
 ;;;;;; C-
 ;;;;;;; C-2
