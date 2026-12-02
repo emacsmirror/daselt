@@ -598,7 +598,8 @@ supply the CONFIG argument."
 
 (ert-deftest daselt-config-layout-current-tracks-xkb-file ()
   "Layout data is stale once the dxkb file it came from changes."
-  (let* ((xkb (make-temp-file "dxkb"))
+  (let* ((daselt-configuration--layout-digest nil)
+         (xkb (make-temp-file "dxkb"))
          (daselt-xkb-file xkb)
          (daselt-xkb-layouts '(daselt-config-test--layout))
          (daselt-config-test--layout '(old))
@@ -607,6 +608,9 @@ supply the CONFIG argument."
         (progn
           (with-temp-file xkb (insert "old layout"))
           (should-not (daselt-configuration-layout-current-p config))
+          ;; As if the layouts had been generated from this file.
+          (setq daselt-configuration--layout-digest
+                (daselt-configuration--xkb-digest))
           (daselt-configuration--capture-layout-data config)
           (should (daselt-configuration-layout-current-p config))
           (with-temp-file xkb (insert "new layout"))
@@ -615,6 +619,55 @@ supply the CONFIG argument."
           (delete-file xkb)
           (should (daselt-configuration-layout-current-p config)))
       (when (file-exists-p xkb) (delete-file xkb)))))
+
+(ert-deftest daselt-config-capture-records-runtime-layout-provenance ()
+  "Layouts parsed from an older dxkb file are not stamped as current."
+  (let* ((xkb (make-temp-file "dxkb"))
+         (daselt-xkb-file xkb)
+         (daselt-xkb-layouts '(daselt-config-test--layout))
+         (daselt-config-test--layout '(old))
+         (daselt-configuration--layout-digest nil)
+         (config (daselt-configuration)))
+    (unwind-protect
+        (progn
+          (with-temp-file xkb (insert "old layout"))
+          (setq daselt-configuration--layout-digest
+                (daselt-configuration--xkb-digest))
+          ;; The file changes but the layouts in memory do not.
+          (with-temp-file xkb (insert "new layout"))
+          (daselt-configuration--capture-layout-data config)
+          (should-not (daselt-configuration-layout-current-p config)))
+      (delete-file xkb))))
+
+(ert-deftest daselt-config-import-regenerates-stale-layouts ()
+  "Importing regenerates layouts that predate the dxkb file."
+  (let* ((xkb (make-temp-file "dxkb"))
+         (dir (make-temp-file "daselt-pkgs" t))
+         (daselt-xkb-file xkb)
+         (daselt-configuration-file (make-temp-file "daselt-config"))
+         (daselt-xkb-layouts '(daselt-config-test--layout))
+         (daselt-config-test--layout '(old))
+         (daselt-configuration--layout-digest "stale")
+         (generated nil))
+    (unwind-protect
+        (cl-letf (((symbol-function 'daselt-mode--full-generation)
+                   (lambda ()
+                     (setq generated t
+                           daselt-config-test--layout '(new)
+                           daselt-configuration--layout-digest
+                           (daselt-configuration--xkb-digest))))
+                  ((symbol-function 'daselt-configuration-import-compiled-code)
+                   #'ignore))
+          (with-temp-file xkb (insert "new layout"))
+          (let ((config (daselt-configuration-import dir)))
+            (should generated)
+            (should (equal (alist-get 'daselt-config-test--layout
+                                      (oref config layout-data))
+                           '(new)))
+            (should (daselt-configuration-layout-current-p config))))
+      (delete-file xkb)
+      (delete-file daselt-configuration-file)
+      (delete-directory dir t))))
 
 (provide 'daselt-configuration-test)
 

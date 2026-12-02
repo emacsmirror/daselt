@@ -529,6 +529,8 @@ applied on every start, also from the configuration object."
                               (completing-read "Do you have an ansi or iso-keyboard (you have ansi if your left Shift-key is larger than CapsLock)? " daselt-dfk-supported-layout-types nil t))))
 
   (daselt-xkb-generate-layouts)
+  (setq daselt-configuration--layout-digest
+        (daselt-configuration--xkb-digest))
 
   ;; Refresh the daselt-xkb-layouts in case someone has changed bindings.
   (daselt-xkb-set-layouts-list)

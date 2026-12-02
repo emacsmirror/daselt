@@ -70,6 +70,15 @@ be used before it is loaded.")
 
 (defvar daselt-xkb-file)
 
+(declare-function daselt-mode--full-generation "daselt-mode" ())
+
+(defvar daselt-configuration--layout-digest nil
+  "Digest of the dxkb file the runtime layout state was built from.
+Set when the layouts are generated or restored from a configuration;
+nil while unknown.  Capturing stores this rather than the digest of
+the file as it is now, so layouts parsed from an older dxkb file are
+never stamped as current.")
+
 (defgroup daselt-configuration nil
   "The persistent Daselt configuration object."
   :group 'daselt)
@@ -488,6 +497,13 @@ available.  Return, and save, the configuration."
                   (expand-file-name "mode-configs" daselt-emacs-dir)))
          (config (daselt-configuration)))
     (daselt-configuration--import-directory config dir)
+    ;; The layouts in memory may come from an older dxkb file;
+    ;; regenerate them so the captured data matches the file.
+    (let ((digest (daselt-configuration--xkb-digest)))
+      (when (and digest
+                 (not (equal digest daselt-configuration--layout-digest))
+                 (fboundp 'daselt-mode--full-generation))
+        (daselt-mode--full-generation)))
     (daselt-configuration--capture-layout-data config)
     (daselt-configuration-import-compiled-code config)
     (daselt-configuration-save config)
@@ -665,7 +681,7 @@ startup); APPLY is always set when called interactively."
       (cl-pushnew (cons daselt-dfk-layout (symbol-value daselt-dfk-layout))
                   data :test #'equal))
     (setf (slot-value config 'layout-data) data))
-  (setf (slot-value config 'xkb-digest) (daselt-configuration--xkb-digest)))
+  (setf (slot-value config 'xkb-digest) daselt-configuration--layout-digest))
 
 (defun daselt-configuration--xkb-digest ()
   "Return the digest of `daselt-xkb-file', or nil if it is unreadable."
@@ -699,7 +715,8 @@ re-parsed, so the stored data counts as current then."
         (when val
           (set (intern (format "%s" var)) val)))))
   (dolist (pair (oref config layout-data))
-    (set (car pair) (cdr pair))))
+    (set (car pair) (cdr pair)))
+  (setq daselt-configuration--layout-digest (oref config xkb-digest)))
 
 ;;;; Exporting back to files
 
