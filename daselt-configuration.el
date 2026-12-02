@@ -1161,12 +1161,20 @@ code is evaluated or entry is applied."
   (setq daselt-configuration--hook-removals nil))
 
 (defun daselt-configuration-reset-variables ()
-  "Restore each variable for which applying the configuration recorded a backup."
+  "Restore each variable for which applying the configuration recorded a backup.
+Keymaps are restored in place: minor mode alists, emulation alists
+and buffers hold the keymap object itself, so only changing its
+contents undoes the bindings everywhere."
   (dolist (backup-pair daselt-bind--backed-up-variables)
     (let ((backupsymb (car backup-pair))
           (origsymb (cdr backup-pair)))
       (when (boundp backupsymb)
-        (set origsymb (symbol-value backupsymb))
+        (let ((backup (symbol-value backupsymb))
+              (current (and (boundp origsymb) (symbol-value origsymb))))
+          (if (and (keymapp backup) (consp backup)
+                   (keymapp current) (consp current))
+              (setcdr current (cdr (copy-keymap backup)))
+            (set origsymb backup)))
         (makunbound backupsymb))))
   (setq daselt-bind--backed-up-variables nil)
   nil)

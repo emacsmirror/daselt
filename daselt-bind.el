@@ -1708,9 +1708,10 @@ the same as directory name containing the current buffer's file.
 omitted, it will default to the mode map corresponding to the containing
 directory name.
 
-For each MAP, the current keymap is backed up as `BACKUPPFX-MAP-backup' before
-rebindings are applied. If `BACKUPPFX-MAP-backup' is already bound to a keymap,
-no backup is made, indicating that a prior backup exists. BACKUPPFX is `daselt-'
+For each MAP, a copy of the current keymap is backed up as
+`BACKUPPFX-MAP-backup' before rebindings are applied.  If
+`BACKUPPFX-MAP-backup' is already bound to a keymap, no backup is made,
+indicating that a prior backup exists. BACKUPPFX is `daselt-'
 by default.
 
 If WITHEVAL is t, the bindlist will still be applied without evaluation if it is
@@ -1745,7 +1746,8 @@ bindlist is applied to is not loaded, application will throw an error."
                           (backupsymb (intern (concat backuppfx (symbol-name mapsym) "-backup"))))
                       (unless (and (boundp backupsymb) ; Don't overwrite an already existing backup.
                                    (keymapp (symbol-value backupsymb)))
-                        (set backupsymb map)
+                        ;; A copy: the map itself is changed below.
+                        (set backupsymb (copy-keymap map))
                         ;; Record the backup so teardown restores exactly
                         ;; what Daselt backed up and nothing else.
                         (cl-pushnew (cons backupsymb mapsym)

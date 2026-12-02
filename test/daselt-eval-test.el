@@ -241,6 +241,37 @@ This pins the on/off/on toggle cycle of `daselt-mode'."
       (daselt-eval-test--load-feature feat2)
       (should (= ran2 1)))))
 
+(defvar daselt-eval-test-map nil)
+
+(ert-deftest daselt-eval-reset-variables-restores-keymaps-in-place ()
+  "Teardown undoes applied bindings in the original keymap object.
+Minor mode alists hold the object itself, so it must be the same
+object afterwards, without the bindings Daselt added (including
+prefix chains created by multi-key bindings)."
+  (let* ((map (make-sparse-keymap))
+         (daselt-eval-test-map map)
+         (daselt-bind--backed-up-variables nil)
+         (daselt-bind-translate-keys nil))
+    (define-key map "a" #'ignore)
+    (unwind-protect
+        (progn
+          ;; Translating locations needs layout data; stub it to
+          ;; return string locations as they are.
+          (cl-letf (((symbol-function 'daselt-bind-string)
+                     (lambda (bind &rest args)
+                       (if args (list (car bind)) (format "%s" (car bind))))))
+            (daselt-bind-apply-bindlist
+             '(daselt-eval-test-map ("N e x t" . #'forward-char)
+                                    ("a" . #'backward-char))))
+          (should (keymapp (lookup-key map "N")))
+          (daselt-configuration-reset-variables)
+          (should (eq daselt-eval-test-map map))
+          (should-not (lookup-key map "N"))
+          (should (eq (lookup-key map "a") #'ignore))
+          (should-not (boundp 'daselt-daselt-eval-test-map-backup)))
+      (when (boundp 'daselt-daselt-eval-test-map-backup)
+        (makunbound 'daselt-daselt-eval-test-map-backup)))))
+
 (ert-deftest daselt-eval-reset-variables-only-restores-recorded-backups ()
   "`daselt-configuration-reset-variables' restores recorded backups only.
 A user variable that merely matches the old `daselt-.*-backup'
