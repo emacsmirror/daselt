@@ -466,6 +466,7 @@
 
 ;;;;;;;; M-C-1-0
  (("M-C-" . (1 0 -5)) . (if daselt-abv #'abv-find-current))
+ (("M-C-" . (1 0 -3)) . (if daselt-abv #'abv-complete-all-forms))
  (("M-C-" . (1 0 -2)) . (if daselt-abv #'abv-descendants-add))
  (("M-C-" . (1 0 -1)) . #'daselt-query-replace-string-backward)
  (("M-C-" . (1 0 1)) . #'query-replace)
