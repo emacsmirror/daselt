@@ -109,7 +109,7 @@ core rows (where the row decoders are meaningless) are omitted."
     (`verb
      (list
       (list :title
-            "Verb char 1 — column: tense, row: person, layer: number/negation/subject"
+            "Verb char 1 — column: tense/contraction, row: person, layer: number/negation/subject"
             :entries
             (daselt-abv-syntax-help--entries
              layout
@@ -119,7 +119,7 @@ core rows (where the row decoders are meaningless) are omitted."
                       (plist-get info :person)
                       info)))))
       (list :title
-            "Verb char 2 (optional) — row: mood, column: aspect, layer: voice/particle"
+            "Verb char 2 (optional) — row: mood, column: aspect, layer: voice/particle/contraction"
             :optional t
             :entries
             (daselt-abv-syntax-help--entries

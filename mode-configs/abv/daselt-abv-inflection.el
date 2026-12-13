@@ -105,7 +105,8 @@ Column -2 is masculine, -1 feminine, 0 neuter."
 Returns a plist with :tense, :person, :number, :negate, and
 :subject.  The layer pair encodes negation and the subject
 pronoun: (1,2) neither, (5,6) negated, (4,3) with subject, (8,7)
-negated with subject."
+negated with subject.  Column 1, the last of the three present
+columns, adds :contract t (\"don't have\", \"we've\")."
   (let* ((col (daselt-abv--coord-col coord))
          (row (daselt-abv--coord-row coord))
          (layer (daselt-abv--coord-layer coord)))
@@ -113,20 +114,23 @@ negated with subject."
              :person ,(daselt-abv--person-from-row row)
              :number ,(daselt-abv--number-from-layer layer)
              :negate ,(and (memq layer '(5 6 7 8)) t)
-             :subject ,(and (memq layer '(3 4 7 8)) t))))
+             :subject ,(and (memq layer '(3 4 7 8)) t)
+             ,@(and (= col 1) '(:contract t)))))
 
 (defun daselt-abv--verb-second-char-info (coord)
   "Decode COORD into second-character verb inflection features.
 
 Returns a plist with :mood, :aspect, :voice, and :particle.  The
-layer pair (5,6) appends the verb's particle."
+layer pairs (5,6) and (8,7) append the verb's particle; the pairs
+\(4,3) and (8,7) add :contract t, in the active voice."
   (let* ((col (daselt-abv--coord-col coord))
          (row (daselt-abv--coord-row coord))
          (layer (daselt-abv--coord-layer coord)))
     `(:mood ,(daselt-abv--mood-from-row row)
             :aspect ,(daselt-abv--aspect-from-col col)
             :voice ,(daselt-abv--voice-from-layer layer)
-            :particle ,(and (memq layer '(5 6)) t))))
+            :particle ,(and (memq layer '(5 6 7 8)) t)
+            ,@(and (memq layer '(3 4 7 8)) '(:contract t)))))
 
 (defun daselt-abv--degree-info (coord)
   "Decode COORD into adjective/adverb inflection features.
@@ -164,13 +168,14 @@ layout: - Column encodes tense: -2=past, -1/0/1=present, 2=future, ; -3
 past-participle, 3 gerund and 4 infinitive. - Row encodes person: -1=1st, 0=3rd,
 1=2nd. - Layer pair encodes negate and subject pronoun: (1,2) neither, (5,6)
 negated, (4,3) with subject, (8,7) negated with subject. - Lower layer in pair
-is singular, upper is plural.
+is singular, upper is plural. - Column 1 is the contracted present.
 
 The optional second character encodes mood, aspect, and voice: - Column with
 |col| 2-3 encodes aspect: -3=perfect, -2=progressive, 2=perfect-progressive,
 3=simple. - Row encodes mood: -1=subjunctive, 0=indicative, 1=imperative. -
-Layers 2 and 6 encode passive voice, all others active. - Layer pair (5,6)
-appends the verb's particle."
+Layers 2 and 6 encode passive voice, all others active. - Layer pairs (5,6)
+and (8,7) append the verb's particle. - Layer pairs (4,3) and (8,7) contract
+the form (\"don't have\", \"we've\")."
   (let* ((chars (string-to-list (or data "")))
          (coord1 (and chars (daselt-abv--char-coord layout (car chars))))
          (coord2 (and (cdr chars)

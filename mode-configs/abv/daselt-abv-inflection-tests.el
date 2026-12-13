@@ -189,6 +189,28 @@
   (should-not (plist-get (daselt-abv--verb-second-char-info '(2 0 3))
                          :particle)))
 
+(ert-deftest daselt-abv-verb-contraction ()
+  "The third present column and the upper second-char pairs contract."
+  (let ((contracted (daselt-abv--verb-first-char-info '(5 -1 1))))
+    (should (eq 'present (plist-get contracted :tense)))
+    (should (plist-get contracted :negate))
+    (should (plist-get contracted :contract)))
+  (dolist (col '(-2 -1 0 2))
+    (should-not (plist-member (daselt-abv--verb-first-char-info
+                               (list 5 -1 col))
+                              :contract)))
+  (let ((plain (daselt-abv--verb-second-char-info '(4 0 -3)))
+        (particle (daselt-abv--verb-second-char-info '(7 0 -3))))
+    (should (plist-get plain :contract))
+    (should (eq 'active (plist-get plain :voice)))
+    (should-not (plist-get plain :particle))
+    (should (plist-get particle :contract))
+    (should (plist-get particle :particle)))
+  (dolist (layer '(1 2 5 6))
+    (should-not (plist-member (daselt-abv--verb-second-char-info
+                               (list layer 0 -3))
+                              :contract))))
+
 (ert-deftest daselt-abv-position-affix-layer-pair ()
   "A layer pair's own conversion entry wins over the all-pairs entry."
   (should (= 5 (daselt-abv--pair-lower-layer 6)))
